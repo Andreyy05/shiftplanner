@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { Shift, ShiftPreset } from './types/shift';
 import { calculateMonthSummary } from './lib/calculations';
@@ -8,10 +8,12 @@ import { useShifts } from './hooks/useShifts';
 import { NavBar } from './components/ios/NavBar';
 import { TabBar, TabId } from './components/ios/TabBar';
 import { Toast } from './components/ios/Toast';
+import { DayDetailSheet } from './components/DayDetailSheet';
 import { ShiftSheet } from './components/ShiftSheet';
 import { QuickAddSheet } from './components/QuickAddSheet';
 import { PresetModal } from './components/PresetModal';
 import { CopyShiftModal } from './components/CopyShiftModal';
+import { OnboardingModal } from './components/OnboardingModal';
 import { CalendarPage } from './pages/CalendarPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PayPage } from './pages/PayPage';
@@ -24,6 +26,10 @@ const TAB_TITLES: Record<TabId, string> = {
   pay: 'Výplata',
   settings: 'Nastavení'
 };
+
+const SESSION_TAB_KEY = 'shift_planner_session_tab';
+const SESSION_MONTH_KEY = 'shift_planner_session_month';
+const ONBOARDING_KEY = 'shift_planner_onboarding_done';
 
 export function App() {
   const {
@@ -48,19 +54,66 @@ export function App() {
     clearAllData
   } = useShifts();
 
-  const [activeTab, setActiveTab] = useState<TabId>('calendar');
-  const [currentMonth, setCurrentMonth] = useState<Date>(() => new Date());
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    try {
+      const saved = sessionStorage.getItem(SESSION_TAB_KEY) as TabId | null;
+      return saved && saved in TAB_TITLES ? saved : 'calendar';
+    } catch {
+      return 'calendar';
+    }
+  });
+
+  const [currentMonth, setCurrentMonth] = useState<Date>(() => {
+    try {
+      const saved = sessionStorage.getItem(SESSION_MONTH_KEY);
+      if (saved) {
+        const parsed = parseISO(`${saved}-01`);
+        if (!Number.isNaN(parsed.getTime())) return parsed;
+      }
+    } catch {
+      // Ignore
+    }
+    return new Date();
+  });
+
   const [selectedDate, setSelectedDate] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
-  const [editorDate, setEditorDate] = useState<string | null>(null);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
+  const [editorState, setEditorState] = useState<{ date: string; shift?: Shift | null } | null>(null);
+  const [quickAddState, setQuickAddState] = useState<{ open: boolean; rangeDates?: string[] }>({
+    open: false
+  });
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [copySourceShift, setCopySourceShift] = useState<Shift | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(() => {
+    try {
+      return !localStorage.getItem(ONBOARDING_KEY) && shifts.length === 0;
+    } catch {
+      return false;
+    }
+  });
+
   const [toastState, setToastState] = useState<{
     message: string;
     undoSnapshot: Shift[];
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SESSION_TAB_KEY, activeTab);
+    } catch {
+      // Ignore
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SESSION_MONTH_KEY, format(currentMonth, 'yyyy-MM'));
+    } catch {
+      // Ignore
+    }
+  }, [currentMonth]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -76,12 +129,9 @@ export function App() {
     };
   }, []);
 
-  const showUndoToast = (count: number, undoSnapshot: Shift[]) => {
+  const showUndoToast = (message: string, undoSnapshot: Shift[]) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setToastState({
-      message: count > 1 ? `Přidáno ${count} směn` : 'Směna přidána',
-      undoSnapshot
-    });
+    setToastState({ message, undoSnapshot });
     toastTimerRef.current = window.setTimeout(() => {
       setToastState(null);
     }, 5000);
@@ -93,7 +143,18 @@ export function App() {
     strategy: DuplicateStrategy
   ) => {
     const snapshot = quickAddPreset(preset, dates, strategy);
-    showUndoToast(dates.length, snapshot);
+    showUndoToast(dates.length > 1 ? `Přidáno ${dates.length} směn` : 'Směna přidána', snapshot);
+  };
+
+  const handleSaveShift = (shiftInput: Omit<Shift, 'id'> & { id?: string }) => {
+    const isEdit = Boolean(shiftInput.id);
+    const snapshot = upsertShift(shiftInput);
+    showUndoToast(isEdit ? 'Směna upravena' : 'Směna přidána', snapshot);
+  };
+
+  const handleDeleteShift = (id: string) => {
+    const snapshot = deleteShift(id);
+    showUndoToast('Směna smazána', snapshot);
   };
 
   const monthKey = format(currentMonth, 'yyyy-MM');
@@ -103,15 +164,27 @@ export function App() {
     [monthKey, shifts, adjustments, settings.pay]
   );
 
-  const editorDayShifts = useMemo(
-    () => (editorDate ? shifts.filter((s) => s.date === editorDate) : []),
-    [shifts, editorDate]
+  const dayDetailShifts = useMemo(
+    () => (dayDetailDate ? shifts.filter((s) => s.date === dayDetailDate) : []),
+    [shifts, dayDetailDate]
   );
 
   const standardPreset = useMemo(
     () => presets.find((p) => p.id === 'preset-standard') ?? presets[0],
     [presets]
   );
+
+  const finishOnboarding = (firstPreset?: ShiftPreset) => {
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch {
+      // Ignore
+    }
+    setOnboardingOpen(false);
+    if (firstPreset) {
+      handleQuickAdd(firstPreset, [format(new Date(), 'yyyy-MM-dd')], 'add');
+    }
+  };
 
   return (
     <div
@@ -128,7 +201,7 @@ export function App() {
               aria-label="Vlastní směna"
               onClick={() => {
                 triggerHaptic(8);
-                setEditorDate(selectedDate);
+                setEditorState({ date: selectedDate, shift: null });
               }}
               className="min-w-[44px] min-h-[44px] flex items-center justify-end text-ios-blue active:opacity-50"
             >
@@ -151,11 +224,13 @@ export function App() {
             onChangeMonth={setCurrentMonth}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
-            onOpenShiftEditor={(dateStr) => setEditorDate(dateStr)}
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
+            onOpenDayDetail={(dateStr) => setDayDetailDate(dateStr)}
+            onOpenShiftEditor={(dateStr) => setEditorState({ date: dateStr, shift: null })}
+            onOpenQuickAdd={(rangeDates) => setQuickAddState({ open: true, rangeDates })}
             onQuickAddPreset={(preset, dateStr) => handleQuickAdd(preset, [dateStr], 'add')}
+            onNavigateTab={setActiveTab}
             standardPreset={standardPreset}
-            onDeleteShift={deleteShift}
+            onDeleteShift={handleDeleteShift}
             shifts={shifts}
             summary={summary}
             paidBreak={settings.pay.paidBreak}
@@ -166,8 +241,13 @@ export function App() {
           <OverviewPage
             currentMonth={currentMonth}
             onChangeMonth={setCurrentMonth}
+            shifts={shifts}
             summary={summary}
             paidBreak={settings.pay.paidBreak}
+            onAddFirstShift={() => {
+              setActiveTab('calendar');
+              setQuickAddState({ open: true });
+            }}
           />
         )}
 
@@ -176,11 +256,16 @@ export function App() {
             currentMonth={currentMonth}
             onChangeMonth={setCurrentMonth}
             monthKey={monthKey}
+            shifts={shifts}
             summary={summary}
             paySettings={settings.pay}
             adjustments={adjustments}
             onAddAdjustment={addAdjustment}
             onDeleteAdjustment={deleteAdjustment}
+            onAddFirstShift={() => {
+              setActiveTab('calendar');
+              setQuickAddState({ open: true });
+            }}
           />
         )}
 
@@ -212,27 +297,42 @@ export function App() {
 
       <TabBar activeTab={activeTab} onChange={setActiveTab} />
 
+      <DayDetailSheet
+        isOpen={dayDetailDate !== null}
+        date={dayDetailDate}
+        shifts={dayDetailShifts}
+        paidBreak={settings.pay.paidBreak}
+        standardPreset={standardPreset}
+        onClose={() => setDayDetailDate(null)}
+        onAddShift={(dateStr) => setEditorState({ date: dateStr, shift: null })}
+        onQuickAddStandard={(preset, dateStr) => handleQuickAdd(preset, [dateStr], 'add')}
+        onEditShift={(shift) => setEditorState({ date: shift.date, shift })}
+        onDeleteShift={handleDeleteShift}
+      />
+
       <QuickAddSheet
-        isOpen={quickAddOpen}
+        isOpen={quickAddState.open}
         initialDate={selectedDate}
+        initialMultiDates={quickAddState.rangeDates}
         shifts={shifts}
         presets={presets}
-        onClose={() => setQuickAddOpen(false)}
+        onClose={() => setQuickAddState({ open: false })}
         onQuickAdd={handleQuickAdd}
-        onOpenCustom={(dateStr) => setEditorDate(dateStr)}
+        onOpenCustom={(dateStr) => setEditorState({ date: dateStr, shift: null })}
       />
 
       <ShiftSheet
-        isOpen={editorDate !== null}
-        date={editorDate}
-        existingShifts={editorDayShifts}
+        isOpen={editorState !== null}
+        date={editorState?.date ?? null}
+        editingShift={editorState?.shift ?? null}
+        allShifts={shifts}
         presets={presets}
         paidBreak={settings.pay.paidBreak}
-        onClose={() => setEditorDate(null)}
-        onSave={upsertShift}
-        onDelete={deleteShift}
+        onClose={() => setEditorState(null)}
+        onSave={handleSaveShift}
+        onDelete={handleDeleteShift}
         onCopy={(shift) => {
-          setEditorDate(null);
+          setEditorState(null);
           setCopySourceShift(shift);
         }}
         onOpenPresets={() => setPresetsOpen(true)}
@@ -251,6 +351,14 @@ export function App() {
         initialMonth={currentMonth}
         onClose={() => setCopySourceShift(null)}
         onConfirm={copyShiftToDates}
+      />
+
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        hourlyRate={settings.pay.hourlyRate}
+        presets={presets}
+        onChangeHourlyRate={(hourlyRate) => updatePaySettings({ hourlyRate })}
+        onFinish={finishOnboarding}
       />
     </div>
   );
