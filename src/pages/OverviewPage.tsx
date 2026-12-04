@@ -1,8 +1,11 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Clock3, Layers, TrendingUp } from 'lucide-react';
+import { Clock, Layers, TrendingUp } from 'lucide-react';
 import { MonthSummary } from '../types/shift';
 import { SHIFT_TYPE_LIST, SHIFT_TYPE_META } from '../lib/shiftTypes';
 import { MonthSwitcher } from '../components/MonthSwitcher';
+import { Card } from '../components/ios/Card';
+import { GroupedList } from '../components/ios/GroupedList';
+import { ListRow } from '../components/ios/ListRow';
 
 interface OverviewPageProps {
   currentMonth: Date;
@@ -18,99 +21,121 @@ export function OverviewPage({
   paidBreak
 }: OverviewPageProps) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <MonthSwitcher currentMonth={currentMonth} onChangeMonth={onChangeMonth} />
 
+      {/* Apple Health / Fitness Style Summary Cards */}
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
-            <Clock3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Celkem</span>
+        <Card className="p-3.5">
+          <div className="flex items-center gap-1 text-ios-caption font-semibold text-ios-blue mb-1.5">
+            <Clock className="w-3.5 h-3.5" strokeWidth={2} />
+            <span>Hodin</span>
           </div>
-          <p className="text-xl font-bold">{summary.totalHours} h</p>
-        </div>
+          <p className="text-[24px] leading-tight font-bold tracking-tight text-ios-label">
+            {summary.totalHours}
+          </p>
+        </Card>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
-            <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+        <Card className="p-3.5">
+          <div className="flex items-center gap-1 text-ios-caption font-semibold text-ios-green mb-1.5">
+            <Layers className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Směn</span>
           </div>
-          <p className="text-xl font-bold">{summary.shiftCount}</p>
-        </div>
+          <p className="text-[24px] leading-tight font-bold tracking-tight text-ios-label">
+            {summary.shiftCount}
+          </p>
+        </Card>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
-            <TrendingUp className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+        <Card className="p-3.5">
+          <div className="flex items-center gap-1 text-ios-caption font-semibold text-ios-orange mb-1.5">
+            <TrendingUp className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Průměr</span>
           </div>
-          <p className="text-xl font-bold">{summary.averageHoursPerShift} h</p>
-        </div>
+          <p className="text-[24px] leading-tight font-bold tracking-tight text-ios-label">
+            {summary.averageHoursPerShift} h
+          </p>
+        </Card>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-slate-400 px-1">
-        {paidBreak
-          ? 'Pauzy jsou nastaveny jako placené (započítány do hodin).'
-          : 'Neplacené pauzy jsou automaticky odečteny z odpracované doby.'}
-      </p>
+      {/* Recharts Weekly Hours */}
+      <Card className="p-4">
+        <div className="flex items-baseline justify-between mb-3">
+          <h3 className="text-ios-headline text-ios-label">Hodiny po týdnech</h3>
+          <span className="text-ios-caption text-ios-secondary">
+            {paidBreak ? 'Včetně pauz' : 'Bez neplacených pauz'}
+          </span>
+        </div>
 
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-        <h2 className="text-sm font-bold mb-3">Odpracované hodiny po týdnech</h2>
         {summary.shiftCount === 0 ? (
-          <div className="h-48 flex items-center justify-center text-sm text-slate-400 dark:text-slate-500">
+          <div className="h-44 flex items-center justify-center text-ios-subhead text-ios-secondary">
             V tomto měsíci zatím nejsou žádné směny.
           </div>
         ) : (
-          <div className="h-52 w-full">
+          <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={summary.weeklyHours} margin={{ top: 6, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94a3b8" strokeOpacity={0.2} />
-                <XAxis dataKey="weekLabel" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} unit="h" />
+              <BarChart data={summary.weeklyHours} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
+                <CartesianGrid
+                  strokeDasharray="2 4"
+                  vertical={false}
+                  stroke="var(--ios-separator)"
+                  strokeOpacity={0.45}
+                />
+                <XAxis
+                  dataKey="weekLabel"
+                  tick={{ fontSize: 11, fill: 'var(--ios-secondary-label)' }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: 'var(--ios-secondary-label)' }}
+                  tickLine={false}
+                  axisLine={false}
+                  unit="h"
+                />
                 <Tooltip
+                  cursor={{ fill: 'var(--ios-fill)' }}
                   formatter={(value: number) => [`${value} h`, 'Odpracováno']}
                   contentStyle={{
+                    backgroundColor: 'var(--ios-elevated)',
+                    color: 'var(--ios-label)',
                     borderRadius: '12px',
-                    border: 'none',
-                    boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
-                    fontSize: '12px'
+                    border: '0.5px solid var(--ios-separator)',
+                    fontSize: '13px'
                   }}
                 />
-                <Bar dataKey="hours" fill="#2563eb" radius={[8, 8, 0, 0]} maxBarSize={40} />
+                <Bar
+                  dataKey="hours"
+                  fill="var(--ios-blue)"
+                  radius={[8, 8, 8, 8]}
+                  maxBarSize={32}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
         )}
-      </div>
+      </Card>
 
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-        <h2 className="text-sm font-bold mb-3">Rozdělení podle typu směny</h2>
-        <div className="space-y-2.5">
-          {SHIFT_TYPE_LIST.map((t) => {
-            const hours = Math.round(summary.hoursByType[t] * 100) / 100;
-            const pct = summary.totalHours > 0 ? Math.round((hours / summary.totalHours) * 100) : 0;
-            const meta = SHIFT_TYPE_META[t];
-            return (
-              <div key={t}>
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="inline-flex items-center gap-1.5 font-medium">
-                    <span className={`w-2.5 h-2.5 rounded-full ${meta.dotClass}`} />
-                    {meta.label}
-                  </span>
-                  <span className="font-semibold">
-                    {hours} h ({pct}%)
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${meta.dotClass} transition-all duration-300`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* Breakdown by Shift Type */}
+      <GroupedList header="Podle typu směny">
+        {SHIFT_TYPE_LIST.map((t) => {
+          const hours = Math.round(summary.hoursByType[t] * 100) / 100;
+          const pct = summary.totalHours > 0 ? Math.round((hours / summary.totalHours) * 100) : 0;
+          const meta = SHIFT_TYPE_META[t];
+          return (
+            <ListRow
+              key={t}
+              leftIcon={
+                <span
+                  className="block w-3 h-3 rounded-full"
+                  style={{ backgroundColor: meta.dotColor }}
+                />
+              }
+              label={meta.label}
+              value={`${hours} h (${pct} %)`}
+            />
+          );
+        })}
+      </GroupedList>
     </div>
   );
 }

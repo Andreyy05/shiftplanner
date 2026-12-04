@@ -1,38 +1,63 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
+  addMonths,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
   format,
   isSameMonth,
   isToday,
+  parseISO,
   startOfMonth,
-  startOfWeek
+  startOfWeek,
+  subMonths
 } from 'date-fns';
-import { Moon } from 'lucide-react';
+import { cs } from 'date-fns/locale';
+import { Moon, Plus } from 'lucide-react';
 import { MonthSummary, Shift } from '../types/shift';
-import { doesShiftCrossMidnight, formatCZK } from '../lib/calculations';
+import {
+  doesShiftCrossMidnight,
+  formatCZK,
+  formatMinutesToHours,
+  getPaidMinutes
+} from '../lib/calculations';
 import { isCzechHoliday } from '../lib/holidays';
 import { SHIFT_TYPE_META } from '../lib/shiftTypes';
 import { MonthSwitcher } from '../components/MonthSwitcher';
+import { Card } from '../components/ios/Card';
+import { Button } from '../components/ios/Button';
+import { GroupedList } from '../components/ios/GroupedList';
+import { ListRow } from '../components/ios/ListRow';
+import { triggerHaptic } from '../components/ios/haptics';
 
 interface CalendarPageProps {
   currentMonth: Date;
   onChangeMonth: (month: Date) => void;
+  selectedDate: string;
+  onSelectDate: (dateStr: string) => void;
+  onOpenShiftEditor: (dateStr: string) => void;
+  onDeleteShift: (id: string) => void;
   shifts: Shift[];
   summary: MonthSummary;
-  onSelectDay: (dateStr: string) => void;
+  paidBreak: boolean;
 }
 
-const WEEKDAYS = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+const WEEKDAYS = ['PO', 'ÚT', 'ST', 'ČT', 'PÁ', 'SO', 'NE'];
 
 export function CalendarPage({
   currentMonth,
   onChangeMonth,
+  selectedDate,
+  onSelectDate,
+  onOpenShiftEditor,
+  onDeleteShift,
   shifts,
   summary,
-  onSelectDay
+  paidBreak
 }: CalendarPageProps) {
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
+
   const days = useMemo(() => {
     const start = startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 1 });
     const end = endOfWeek(endOfMonth(currentMonth), { weekStartsOn: 1 });
@@ -49,110 +74,184 @@ export function CalendarPage({
     return map;
   }, [shifts]);
 
+  const selectedDayShifts = shiftsByDate.get(selectedDate) ?? [];
+  const selectedDayFormatted = format(parseISO(selectedDate), 'EEEE d. MMMM', { locale: cs });
+  const selectedHoliday = isCzechHoliday(selectedDate);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    const dy = e.changedTouches[0].clientY - touchStartY.current;
+    touchStartX.current = null;
+    touchStartY.current = null;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      triggerHaptic(6);
+      onChangeMonth(dx < 0 ? addMonths(currentMonth, 1) : subMonths(currentMonth, 1));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <MonthSwitcher currentMonth={currentMonth} onChangeMonth={onChangeMonth} />
 
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Směn</p>
-          <p className="text-base font-bold">{summary.shiftCount}</p>
-        </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Hodin</p>
-          <p className="text-base font-bold">{summary.totalHours} h</p>
-        </div>
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2.5">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Odhad čisté</p>
-          <p className="text-base font-bold text-blue-600 dark:text-blue-400 truncate">
-            {formatCZK(summary.estimatedNetPay)}
-          </p>
-        </div>
-      </div>
+      {/* Apple Calendar Grid */}
+      <Card className="p-3">
+        <div
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          className="ios-chrome"
+        >
+          <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ios-secondary mb-2">
+            {WEEKDAYS.map((day) => (
+              <div key={day}>{day}</div>
+            ))}
+          </div>
 
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 shadow-sm">
-        <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-          {WEEKDAYS.map((day, idx) => (
-            <div key={day} className={`py-1 ${idx >= 5 ? 'text-rose-500 dark:text-rose-400' : ''}`}>
-              {day}
-            </div>
-          ))}
-        </div>
+          <div className="grid grid-cols-7 gap-y-1 justify-items-center">
+            {days.map((day, idx) => {
+              const dateStr = format(day, 'yyyy-MM-dd');
+              const inMonth = isSameMonth(day, currentMonth);
+              const today = isToday(day);
+              const isSelected = dateStr === selectedDate;
+              const isWeekend = idx % 7 >= 5;
+              const dayShifts = shiftsByDate.get(dateStr) ?? [];
+              const holiday = isCzechHoliday(dateStr);
 
-        <div className="grid grid-cols-7 gap-1">
-          {days.map((day) => {
-            const dateStr = format(day, 'yyyy-MM-dd');
-            const inMonth = isSameMonth(day, currentMonth);
-            const today = isToday(day);
-            const dayShifts = shiftsByDate.get(dateStr) ?? [];
-            const primaryShift = dayShifts[0];
-            const holiday = isCzechHoliday(dateStr);
-            const meta = primaryShift ? SHIFT_TYPE_META[primaryShift.type] : null;
-            const overnight = primaryShift
-              ? doesShiftCrossMidnight(primaryShift.startTime, primaryShift.endTime)
-              : false;
-
-            return (
-              <button
-                key={dateStr}
-                type="button"
-                onClick={() => onSelectDay(dateStr)}
-                className={`min-h-[64px] rounded-2xl p-1 flex flex-col items-center justify-between border text-left transition active:scale-95 ${
-                  !inMonth
-                    ? 'opacity-35 border-transparent bg-transparent'
-                    : meta
-                    ? meta.cellClass
-                    : 'border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/30 hover:border-slate-300 dark:hover:border-slate-700'
-                } ${today ? 'ring-2 ring-blue-600 dark:ring-blue-400 ring-offset-1 dark:ring-offset-slate-900' : ''}`}
-              >
-                <div className="w-full flex items-center justify-between px-0.5">
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(6);
+                    onSelectDate(dateStr);
+                  }}
+                  className="flex flex-col items-center justify-start py-0.5 min-w-[42px] min-h-[48px] active:scale-90 transition-transform"
+                >
                   <span
-                    className={`text-xs font-bold leading-none ${
-                      today
-                        ? 'text-blue-600 dark:text-blue-400'
-                        : holiday
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : ''
+                    className={`w-[36px] h-[36px] rounded-full flex items-center justify-center text-ios-body transition-colors ${
+                      !inMonth
+                        ? 'text-ios-tertiary'
+                        : today
+                        ? 'bg-ios-blue text-white font-semibold'
+                        : isSelected
+                        ? 'bg-ios-blue/18 text-ios-blue font-semibold'
+                        : isWeekend
+                        ? 'text-ios-secondary'
+                        : 'text-ios-label'
                     }`}
                   >
                     {format(day, 'd')}
                   </span>
-                  {overnight && <Moon className="w-2.5 h-2.5 text-indigo-500 shrink-0" />}
-                  {!overnight && holiday && inMonth && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" title="Státní svátek" />
-                  )}
-                </div>
 
-                {primaryShift ? (
-                  <div className="w-full text-center leading-[1.1] pb-0.5">
-                    <div className="text-[10px] font-bold tracking-tight truncate">
-                      {primaryShift.startTime}
-                    </div>
-                    <div className="text-[10px] font-medium opacity-80 truncate">
-                      {primaryShift.endTime}
-                    </div>
+                  {/* Shift & Holiday Dots */}
+                  <div className="flex items-center justify-center gap-1 h-[8px] mt-0.5">
+                    {inMonth &&
+                      dayShifts.slice(0, 3).map((s) => (
+                        <span
+                          key={s.id}
+                          className="w-[5px] h-[5px] rounded-full"
+                          style={{ backgroundColor: SHIFT_TYPE_META[s.type].dotColor }}
+                        />
+                      ))}
+                    {inMonth && holiday && dayShifts.length === 0 && (
+                      <span
+                        className="w-[4px] h-[4px] rounded-full bg-ios-red/70"
+                        title="Státní svátek"
+                      />
+                    )}
                   </div>
-                ) : (
-                  <span className="text-[10px] text-slate-300 dark:text-slate-700 pb-1">·</span>
-                )}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </Card>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 pt-1">
-        {(['morning', 'afternoon', 'night', 'custom'] as const).map((t) => (
-          <span key={t} className="inline-flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-full ${SHIFT_TYPE_META[t].dotClass}`} />
-            {SHIFT_TYPE_META[t].label}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-rose-500" />
-          Svátek
-        </span>
-      </div>
+      {/* Selected Day Card List (Apple Calendar day events style) */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-ios-headline text-ios-label capitalize">
+            {selectedDayFormatted}
+          </h3>
+          {selectedHoliday && (
+            <span className="text-ios-caption font-medium text-ios-red bg-ios-red/12 px-2.5 py-0.5 rounded-full">
+              Státní svátek
+            </span>
+          )}
+        </div>
+
+        {selectedDayShifts.length === 0 ? (
+          <Card className="p-4 flex items-center justify-between gap-3">
+            <span className="text-ios-subhead text-ios-secondary">Žádná směna</span>
+            <Button
+              variant="tinted"
+              size="md"
+              onClick={() => onOpenShiftEditor(selectedDate)}
+            >
+              <Plus className="w-4 h-4" strokeWidth={2} />
+              Přidat směnu
+            </Button>
+          </Card>
+        ) : (
+          <GroupedList footer="Klepnutím upravíte, přejetím doleva smažete.">
+            {selectedDayShifts.map((shift) => {
+              const meta = SHIFT_TYPE_META[shift.type];
+              const paidMins = getPaidMinutes(
+                shift.startTime,
+                shift.endTime,
+                shift.breakMinutes,
+                paidBreak
+              );
+              const overnight = doesShiftCrossMidnight(shift.startTime, shift.endTime);
+
+              return (
+                <ListRow
+                  key={shift.id}
+                  onClick={() => onOpenShiftEditor(selectedDate)}
+                  onSwipeDelete={() => onDeleteShift(shift.id)}
+                  chevron
+                  leftIcon={
+                    <span
+                      className={`block w-[4px] h-9 rounded-full ${meta.barColor}`}
+                    />
+                  }
+                  label={
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      {shift.startTime}–{shift.endTime}
+                      {overnight && (
+                        <Moon className="w-3.5 h-3.5 text-ios-indigo" strokeWidth={1.75} />
+                      )}
+                    </span>
+                  }
+                  subtitle={
+                    <span>
+                      {meta.label}
+                      {shift.note ? ` · ${shift.note}` : ''}
+                    </span>
+                  }
+                  value={formatMinutesToHours(paidMins)}
+                />
+              );
+            })}
+          </GroupedList>
+        )}
+      </section>
+
+      {/* Compact Monthly Strip */}
+      <Card className="px-4 py-3 flex items-center justify-between text-ios-footnote">
+        <div>
+          <span className="text-ios-secondary">Měsíc: </span>
+          <strong className="text-ios-label">
+            {summary.shiftCount} směn · {summary.totalHours} h
+          </strong>
+        </div>
+        <span className="font-semibold text-ios-blue">{formatCZK(summary.estimatedNetPay)}</span>
+      </Card>
     </div>
   );
 }
