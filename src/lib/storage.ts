@@ -9,8 +9,8 @@ export const DEFAULT_PRESETS: ShiftPreset[] = [
     name: 'Standard 11:30–22:00',
     startTime: '11:30',
     endTime: '22:00',
-    breakMinutes: 30,
-    type: 'custom'
+    breakMinutes: 0,
+    type: 'afternoon'
   },
   {
     id: 'preset-morning',
