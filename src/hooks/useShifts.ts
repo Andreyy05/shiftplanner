@@ -50,8 +50,10 @@ export function useShifts() {
     }
   }, [data.settings.theme]);
 
-  const upsertShift = useCallback((shiftInput: Omit<Shift, 'id'> & { id?: string }) => {
+  const upsertShift = useCallback((shiftInput: Omit<Shift, 'id'> & { id?: string }): Shift[] => {
+    let snapshot: Shift[] = [];
     setData((prev) => {
+      snapshot = prev.shifts;
       const id = shiftInput.id ?? generateId();
       const nextShift: Shift = { ...shiftInput, id };
       const exists = prev.shifts.some((s) => s.id === id);
@@ -60,13 +62,19 @@ export function useShifts() {
         : [...prev.shifts, nextShift];
       return { ...prev, shifts };
     });
+    return snapshot;
   }, []);
 
-  const deleteShift = useCallback((id: string) => {
-    setData((prev) => ({
-      ...prev,
-      shifts: prev.shifts.filter((s) => s.id !== id)
-    }));
+  const deleteShift = useCallback((id: string): Shift[] => {
+    let snapshot: Shift[] = [];
+    setData((prev) => {
+      snapshot = prev.shifts;
+      return {
+        ...prev,
+        shifts: prev.shifts.filter((s) => s.id !== id)
+      };
+    });
+    return snapshot;
   }, []);
 
   const copyShiftToDates = useCallback((source: Shift, targetDates: string[]) => {
