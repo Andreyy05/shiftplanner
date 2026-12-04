@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { Plus } from 'lucide-react';
-import { Shift } from './types/shift';
+import { Shift, ShiftPreset } from './types/shift';
 import { calculateMonthSummary } from './lib/calculations';
+import { DuplicateStrategy } from './lib/quickAdd';
 import { useShifts } from './hooks/useShifts';
 import { NavBar } from './components/ios/NavBar';
 import { TabBar, TabId } from './components/ios/TabBar';
+import { Toast } from './components/ios/Toast';
 import { ShiftSheet } from './components/ShiftSheet';
+import { QuickAddSheet } from './components/QuickAddSheet';
 import { PresetModal } from './components/PresetModal';
 import { CopyShiftModal } from './components/CopyShiftModal';
 import { CalendarPage } from './pages/CalendarPage';
@@ -31,6 +34,8 @@ export function App() {
     upsertShift,
     deleteShift,
     copyShiftToDates,
+    quickAddPreset,
+    restoreShifts,
     upsertPreset,
     deletePreset,
     addAdjustment,
@@ -47,9 +52,15 @@ export function App() {
   const [currentMonth, setCurrentMonth] = useState<Date>(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
   const [editorDate, setEditorDate] = useState<string | null>(null);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [copySourceShift, setCopySourceShift] = useState<Shift | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [toastState, setToastState] = useState<{
+    message: string;
+    undoSnapshot: Shift[];
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -58,6 +69,32 @@ export function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showUndoToast = (count: number, undoSnapshot: Shift[]) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToastState({
+      message: count > 1 ? `Přidáno ${count} směn` : 'Směna přidána',
+      undoSnapshot
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastState(null);
+    }, 5000);
+  };
+
+  const handleQuickAdd = (
+    preset: ShiftPreset,
+    dates: string[],
+    strategy: DuplicateStrategy
+  ) => {
+    const snapshot = quickAddPreset(preset, dates, strategy);
+    showUndoToast(dates.length, snapshot);
+  };
 
   const monthKey = format(currentMonth, 'yyyy-MM');
 
@@ -69,6 +106,11 @@ export function App() {
   const editorDayShifts = useMemo(
     () => (editorDate ? shifts.filter((s) => s.date === editorDate) : []),
     [shifts, editorDate]
+  );
+
+  const standardPreset = useMemo(
+    () => presets.find((p) => p.id === 'preset-standard') ?? presets[0],
+    [presets]
   );
 
   return (
@@ -83,7 +125,7 @@ export function App() {
           activeTab === 'calendar' ? (
             <button
               type="button"
-              aria-label="Přidat směnu"
+              aria-label="Vlastní směna"
               onClick={() => {
                 triggerHaptic(8);
                 setEditorDate(selectedDate);
@@ -110,6 +152,9 @@ export function App() {
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
             onOpenShiftEditor={(dateStr) => setEditorDate(dateStr)}
+            onOpenQuickAdd={() => setQuickAddOpen(true)}
+            onQuickAddPreset={(preset, dateStr) => handleQuickAdd(preset, [dateStr], 'add')}
+            standardPreset={standardPreset}
             onDeleteShift={deleteShift}
             shifts={shifts}
             summary={summary}
@@ -154,7 +199,28 @@ export function App() {
         )}
       </main>
 
+      <Toast
+        message={toastState?.message ?? null}
+        actionLabel="Zpět"
+        onAction={() => {
+          if (toastState) {
+            restoreShifts(toastState.undoSnapshot);
+            setToastState(null);
+          }
+        }}
+      />
+
       <TabBar activeTab={activeTab} onChange={setActiveTab} />
+
+      <QuickAddSheet
+        isOpen={quickAddOpen}
+        initialDate={selectedDate}
+        shifts={shifts}
+        presets={presets}
+        onClose={() => setQuickAddOpen(false)}
+        onQuickAdd={handleQuickAdd}
+        onOpenCustom={(dateStr) => setEditorDate(dateStr)}
+      />
 
       <ShiftSheet
         isOpen={editorDate !== null}

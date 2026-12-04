@@ -14,7 +14,7 @@ import {
 } from 'date-fns';
 import { cs } from 'date-fns/locale';
 import { Moon, Plus } from 'lucide-react';
-import { MonthSummary, Shift } from '../types/shift';
+import { MonthSummary, Shift, ShiftPreset } from '../types/shift';
 import {
   doesShiftCrossMidnight,
   formatCZK,
@@ -36,6 +36,9 @@ interface CalendarPageProps {
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
   onOpenShiftEditor: (dateStr: string) => void;
+  onOpenQuickAdd: () => void;
+  onQuickAddPreset: (preset: ShiftPreset, dateStr: string) => void;
+  standardPreset: ShiftPreset | undefined;
   onDeleteShift: (id: string) => void;
   shifts: Shift[];
   summary: MonthSummary;
@@ -50,6 +53,9 @@ export function CalendarPage({
   selectedDate,
   onSelectDate,
   onOpenShiftEditor,
+  onOpenQuickAdd,
+  onQuickAddPreset,
+  standardPreset,
   onDeleteShift,
   shifts,
   summary,
@@ -186,16 +192,31 @@ export function CalendarPage({
         </div>
 
         {selectedDayShifts.length === 0 ? (
-          <Card className="p-4 flex items-center justify-between gap-3">
-            <span className="text-ios-subhead text-ios-secondary">Žádná směna</span>
-            <Button
-              variant="tinted"
-              size="md"
-              onClick={() => onOpenShiftEditor(selectedDate)}
-            >
-              <Plus className="w-4 h-4" strokeWidth={2} />
-              Přidat směnu
-            </Button>
+          <Card className="p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ios-subhead text-ios-secondary">Žádná směna</span>
+              <button
+                type="button"
+                onClick={() => onOpenShiftEditor(selectedDate)}
+                className="text-ios-footnote font-semibold text-ios-blue min-h-[32px] px-1"
+              >
+                Vlastní směna
+              </button>
+            </div>
+            {standardPreset && (
+              <Button
+                variant="primary"
+                size="md"
+                className="w-full"
+                onClick={() => {
+                  triggerHaptic(10);
+                  onQuickAddPreset(standardPreset, selectedDate);
+                }}
+              >
+                <Plus className="w-4 h-4" strokeWidth={2} />
+                Přidat {standardPreset.name}
+              </Button>
+            )}
           </Card>
         ) : (
           <GroupedList footer="Klepnutím upravíte, přejetím doleva smažete.">
@@ -252,6 +273,23 @@ export function CalendarPage({
         </div>
         <span className="font-semibold text-ios-blue">{formatCZK(summary.estimatedNetPay)}</span>
       </Card>
+
+      {/* Floating Action Button (FAB) */}
+      <button
+        type="button"
+        aria-label="Přidat směnu"
+        onClick={() => {
+          triggerHaptic(10);
+          onOpenQuickAdd();
+        }}
+        style={{
+          bottom: 'calc(4.5rem + env(safe-area-inset-bottom))',
+          right: 'max(1rem, env(safe-area-inset-right))'
+        }}
+        className="ios-chrome fixed z-30 w-[56px] h-[56px] rounded-full bg-ios-blue text-white shadow-[0_6px_20px_rgba(0,122,255,0.35)] flex items-center justify-center transition-transform duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ios-blue focus-visible:ring-offset-2"
+      >
+        <Plus className="w-7 h-7" strokeWidth={2.25} />
+      </button>
     </div>
   );
 }

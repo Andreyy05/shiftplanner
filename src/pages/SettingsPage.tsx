@@ -104,7 +104,7 @@ export function SettingsPage({
         />
         <ListRow
           label="Placená pauza"
-          subtitle={pay.paidBreak ? 'Pauza se započítává' : 'Pauza se odečítá'}
+          subtitle={pay.paidBreak ? 'Zapnuto: pauza se započítává do mzdy' : 'Vypnuto: pauza se odečítá z odpracované doby'}
           rightControl={
             <Switch
               checked={pay.paidBreak}
