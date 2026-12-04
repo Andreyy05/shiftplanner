@@ -1,25 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { cs } from 'date-fns/locale';
 import { Copy, Moon, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Shift, ShiftPreset, ShiftType } from '../types/shift';
 import {
   doesShiftCrossMidnight,
-  formatMinutesToHours,
   getPaidMinutes,
   validateShiftInput
 } from '../lib/calculations';
+import { getHighlightedPresetId } from '../lib/quickAdd';
+import {
+  addMinutesToTime,
+  formatDurationCzech,
+  loadLastShiftDefaults,
+  saveLastShiftDefaults
+} from '../lib/uxHelpers';
 import { SHIFT_TYPE_LIST, SHIFT_TYPE_META } from '../lib/shiftTypes';
 import { Sheet } from './ios/Sheet';
 import { GroupedList } from './ios/GroupedList';
 import { ListRow } from './ios/ListRow';
 import { SegmentedControl } from './ios/SegmentedControl';
 import { Button } from './ios/Button';
+import { triggerHaptic } from './ios/haptics';
 
 interface ShiftSheetProps {
   isOpen: boolean;
   date: string | null;
-  existingShifts: Shift[];
+  editingShift?: Shift | null;
+  allShifts: Shift[];
   presets: ShiftPreset[];
   paidBreak: boolean;
   onClose: () => void;
@@ -32,7 +40,8 @@ interface ShiftSheetProps {
 export function ShiftSheet({
   isOpen,
   date,
-  existingShifts,
+  editingShift,
+  allShifts,
   presets,
   paidBreak,
   onClose,
@@ -45,41 +54,54 @@ export function ShiftSheet({
   const [shiftDate, setShiftDate] = useState('');
   const [startTime, setStartTime] = useState('11:30');
   const [endTime, setEndTime] = useState('22:00');
-  const [breakMinutes, setBreakMinutes] = useState(30);
-  const [type, setType] = useState<ShiftType>('custom');
+  const [breakMinutes, setBreakMinutes] = useState(0);
+  const [type, setType] = useState<ShiftType>('afternoon');
   const [note, setNote] = useState('');
+  const [midnightConfirmed, setMidnightConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const startInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen || !date) return;
     setError(null);
-    const first = existingShifts[0];
-    if (first) {
-      setEditingId(first.id);
-      setShiftDate(first.date);
-      setStartTime(first.startTime);
-      setEndTime(first.endTime);
-      setBreakMinutes(first.breakMinutes);
-      setType(first.type);
-      setNote(first.note);
+
+    if (editingShift) {
+      setEditingId(editingShift.id);
+      setShiftDate(editingShift.date);
+      setStartTime(editingShift.startTime);
+      setEndTime(editingShift.endTime);
+      setBreakMinutes(editingShift.breakMinutes);
+      setType(editingShift.type);
+      setNote(editingShift.note);
+      setMidnightConfirmed(doesShiftCrossMidnight(editingShift.startTime, editingShift.endTime));
     } else {
       setEditingId(undefined);
       setShiftDate(date);
-      const defaultPreset = presets[0];
-      if (defaultPreset) {
-        setStartTime(defaultPreset.startTime);
-        setEndTime(defaultPreset.endTime);
-        setBreakMinutes(defaultPreset.breakMinutes);
-        setType(defaultPreset.type);
-      } else {
-        setStartTime('08:00');
-        setEndTime('16:30');
-        setBreakMinutes(30);
-        setType('morning');
+      const bestPresetId = getHighlightedPresetId(presets, allShifts);
+      const bestPreset = presets.find((p) => p.id === bestPresetId) ?? presets[0];
+      const last = loadLastShiftDefaults();
+
+      if (bestPreset) {
+        setStartTime(bestPreset.startTime);
+        setEndTime(bestPreset.endTime);
+        setBreakMinutes(bestPreset.breakMinutes);
+        setType(bestPreset.type);
+        setMidnightConfirmed(doesShiftCrossMidnight(bestPreset.startTime, bestPreset.endTime));
+      } else if (last) {
+        setStartTime(last.startTime);
+        setEndTime(last.endTime);
+        setBreakMinutes(last.breakMinutes);
+        setType(last.type);
+        setMidnightConfirmed(doesShiftCrossMidnight(last.startTime, last.endTime));
       }
       setNote('');
     }
-  }, [isOpen, date, existingShifts, presets]);
+
+    const timer = window.setTimeout(() => {
+      startInputRef.current?.focus();
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, date, editingShift, presets, allShifts]);
 
   if (!isOpen || !date) return null;
 
@@ -88,14 +110,27 @@ export function ShiftSheet({
   const previewPaid = getPaidMinutes(startTime, endTime, breakMinutes, paidBreak);
 
   const applyPreset = (preset: ShiftPreset) => {
+    triggerHaptic(6);
     setStartTime(preset.startTime);
     setEndTime(preset.endTime);
     setBreakMinutes(preset.breakMinutes);
     setType(preset.type);
+    setMidnightConfirmed(doesShiftCrossMidnight(preset.startTime, preset.endTime));
+    setError(null);
+  };
+
+  const handleEndTimeChange = (nextEnd: string) => {
+    setEndTime(nextEnd);
+    setMidnightConfirmed(false);
     setError(null);
   };
 
   const handleSave = () => {
+    if (crossesMidnight && !midnightConfirmed) {
+      setError('Konec je před začátkem. Je to směna přes půlnoc?');
+      return;
+    }
+
     const validationError = validateShiftInput({
       date: shiftDate,
       startTime,
@@ -107,6 +142,7 @@ export function ShiftSheet({
       return;
     }
 
+    saveLastShiftDefaults({ startTime, endTime, breakMinutes, type });
     onSave({
       id: editingId,
       date: shiftDate,
@@ -155,7 +191,7 @@ export function ShiftSheet({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset)}
-              className="ios-chrome min-h-[38px] px-3.5 rounded-full text-ios-footnote font-medium bg-ios-card ios-card-shadow text-ios-label active:scale-95 transition-transform"
+              className="ios-chrome min-h-[40px] px-3.5 rounded-full text-ios-footnote font-medium bg-ios-card ios-card-shadow text-ios-label active:scale-95 transition-transform"
             >
               {preset.name}
             </button>
@@ -166,20 +202,20 @@ export function ShiftSheet({
       {/* Time & Date Grouped Form */}
       <GroupedList
         header={formattedDate}
-        footer={
-          crossesMidnight
-            ? `Čistá doba: ${formatMinutesToHours(previewPaid)} · Směna končí následující den.`
-            : `Čistá doba směny: ${formatMinutesToHours(previewPaid)}`
-        }
+        footer={`Čistá doba: ${formatDurationCzech(previewPaid, crossesMidnight)}`}
       >
         <ListRow
           label="Začátek"
           rightControl={
             <input
+              ref={startInputRef}
               type="time"
               value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              className="bg-ios-fill rounded-lg px-2.5 py-1.5 text-ios-body font-medium text-ios-label text-right"
+              onChange={(e) => {
+                setStartTime(e.target.value);
+                setError(null);
+              }}
+              className="bg-ios-fill rounded-lg px-3 py-2 text-ios-body font-medium text-ios-label text-right min-h-[44px]"
             />
           }
         />
@@ -194,12 +230,34 @@ export function ShiftSheet({
             ) : undefined
           }
           rightControl={
-            <input
-              type="time"
-              value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
-              className="bg-ios-fill rounded-lg px-2.5 py-1.5 text-ios-body font-medium text-ios-label text-right"
-            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  handleEndTimeChange(addMinutesToTime(endTime, 30));
+                }}
+                className="min-h-[36px] px-2 rounded-lg bg-ios-blue/12 text-ios-blue text-ios-caption font-semibold active:scale-95"
+              >
+                +30m
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  handleEndTimeChange(addMinutesToTime(endTime, 60));
+                }}
+                className="min-h-[36px] px-2 rounded-lg bg-ios-blue/12 text-ios-blue text-ios-caption font-semibold active:scale-95"
+              >
+                +1h
+              </button>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => handleEndTimeChange(e.target.value)}
+                className="bg-ios-fill rounded-lg px-3 py-2 text-ios-body font-medium text-ios-label text-right min-h-[44px]"
+              />
+            </div>
           }
         />
         <ListRow
@@ -209,7 +267,7 @@ export function ShiftSheet({
               type="date"
               value={shiftDate}
               onChange={(e) => setShiftDate(e.target.value)}
-              className="bg-ios-fill rounded-lg px-2.5 py-1.5 text-ios-subhead text-ios-label"
+              className="bg-ios-fill rounded-lg px-2.5 py-2 text-ios-subhead text-ios-label min-h-[44px]"
             />
           }
         />
@@ -223,11 +281,30 @@ export function ShiftSheet({
               step={5}
               value={breakMinutes}
               onChange={(e) => setBreakMinutes(Number(e.target.value))}
-              className="w-20 bg-ios-fill rounded-lg px-2.5 py-1.5 text-ios-body text-ios-label text-right font-medium"
+              className="w-20 bg-ios-fill rounded-lg px-2.5 py-2 text-ios-body text-ios-label text-right font-medium min-h-[44px]"
             />
           }
         />
       </GroupedList>
+
+      {error && (
+        <div className="rounded-ios-card bg-ios-orange/14 px-4 py-3 space-y-2">
+          <p className="text-ios-subhead font-medium text-ios-label">{error}</p>
+          {crossesMidnight && !midnightConfirmed && (
+            <Button
+              variant="primary"
+              size="md"
+              className="w-full"
+              onClick={() => {
+                setMidnightConfirmed(true);
+                setError(null);
+              }}
+            >
+              Ano, je to směna přes půlnoc
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Shift Type */}
       <section className="space-y-1.5">
@@ -255,12 +332,6 @@ export function ShiftSheet({
           />
         </div>
       </GroupedList>
-
-      {error && (
-        <div className="rounded-ios-row bg-ios-red/12 px-4 py-3 text-ios-subhead font-medium text-ios-red">
-          {error}
-        </div>
-      )}
 
       {/* Actions for existing shift */}
       {editingId && (
