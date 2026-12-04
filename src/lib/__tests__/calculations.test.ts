@@ -8,6 +8,12 @@ import {
   validateShiftInput
 } from '../calculations';
 import { applyPresetToDates, getHighlightedPresetId } from '../quickAdd';
+import {
+  addMinutesToTime,
+  buildDateRange,
+  formatDurationCzech,
+  getContributingShifts
+} from '../uxHelpers';
 import { createDefaultData, DEFAULT_PAY_SETTINGS, DEFAULT_PRESETS } from '../storage';
 import { Shift } from '../../types/shift';
 
@@ -150,5 +156,38 @@ describe('quick-add and unpaid-break defaults', () => {
 
     const addedSecond = applyPresetToDates(initial, morning, ['2026-12-10'], 'add', nextId);
     expect(addedSecond).toHaveLength(2);
+  });
+});
+
+describe('UX range selection and time helpers', () => {
+  it('builds inclusive date ranges in both forward and backward directions', () => {
+    expect(buildDateRange('2026-12-03', '2026-12-05')).toEqual([
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05'
+    ]);
+    expect(buildDateRange('2026-12-05', '2026-12-03')).toEqual([
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05'
+    ]);
+  });
+
+  it('adds minutes to time wrapping around midnight and formats Czech duration', () => {
+    expect(addMinutesToTime('23:30', 60)).toBe('00:30');
+    expect(addMinutesToTime('11:30', 30)).toBe('12:00');
+    expect(formatDurationCzech(630, false)).toBe('10,5 h');
+    expect(formatDurationCzech(480, true)).toBe('8 h, přes půlnoc');
+  });
+
+  it('finds contributing shifts for night, weekend, and holiday surcharges', () => {
+    const shifts: Shift[] = [
+      { id: '1', date: '2026-12-04', startTime: '08:00', endTime: '16:00', breakMinutes: 0, type: 'morning', note: '' },
+      { id: '2', date: '2026-12-05', startTime: '22:00', endTime: '06:00', breakMinutes: 0, type: 'night', note: '' },
+      { id: '3', date: '2026-12-24', startTime: '10:00', endTime: '18:00', breakMinutes: 0, type: 'custom', note: '' }
+    ];
+    expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'night').map((s) => s.id)).toEqual(['2']);
+    expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'weekend').map((s) => s.id)).toEqual(['2']);
+    expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'holiday').map((s) => s.id)).toEqual(['3']);
   });
 });
