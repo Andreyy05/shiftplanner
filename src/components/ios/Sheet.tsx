@@ -25,6 +25,7 @@ export function Sheet({
   const [detent, setDetent] = useState<'medium' | 'large'>(initialDetent);
   const [dragY, setDragY] = useState(0);
   const startYRef = useRef<number | null>(null);
+  const edgeStartXRef = useRef<number | null>(null);
 
   if (!isOpen) return null;
 
@@ -67,6 +68,20 @@ export function Sheet({
       onClick={onClose}
     >
       <div
+        onTouchStart={(e) => {
+          const x = e.touches[0].clientX;
+          edgeStartXRef.current = x < 32 ? x : null;
+        }}
+        onTouchEnd={(e) => {
+          if (edgeStartXRef.current !== null) {
+            const dx = e.changedTouches[0].clientX - edgeStartXRef.current;
+            edgeStartXRef.current = null;
+            if (dx > 85) {
+              triggerHaptic(8);
+              onClose();
+            }
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={title}
