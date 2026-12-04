@@ -1,3 +1,4 @@
+import { applyPresetToDates, DuplicateStrategy } from '../lib/quickAdd';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Adjustment,
@@ -89,6 +90,28 @@ export function useShifts() {
     });
   }, []);
 
+  const quickAddPreset = useCallback(
+    (preset: ShiftPreset, dates: string[], strategy: DuplicateStrategy = 'replace'): Shift[] => {
+      let snapshot: Shift[] = [];
+      setData((prev) => {
+        snapshot = prev.shifts;
+        return {
+          ...prev,
+          shifts: applyPresetToDates(prev.shifts, preset, dates, strategy, generateId)
+        };
+      });
+      return snapshot;
+    },
+    []
+  );
+
+  const restoreShifts = useCallback((previousShifts: Shift[]) => {
+    setData((prev) => ({
+      ...prev,
+      shifts: previousShifts
+    }));
+  }, []);
+
   const upsertPreset = useCallback((presetInput: Omit<ShiftPreset, 'id'> & { id?: string }) => {
     setData((prev) => {
       const id = presetInput.id ?? generateId();
@@ -171,6 +194,8 @@ export function useShifts() {
     upsertShift,
     deleteShift,
     copyShiftToDates,
+    quickAddPreset,
+    restoreShifts,
     upsertPreset,
     deletePreset,
     addAdjustment,
