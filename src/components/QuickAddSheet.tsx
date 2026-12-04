@@ -24,6 +24,7 @@ import { triggerHaptic } from './ios/haptics';
 interface QuickAddSheetProps {
   isOpen: boolean;
   initialDate: string;
+  initialMultiDates?: string[] | null;
   shifts: Shift[];
   presets: ShiftPreset[];
   onClose: () => void;
@@ -36,6 +37,7 @@ const WEEKDAYS = ['PO', 'ÚT', 'ST', 'ČT', 'PÁ', 'SO', 'NE'];
 export function QuickAddSheet({
   isOpen,
   initialDate,
+  initialMultiDates,
   shifts,
   presets,
   onClose,
@@ -54,10 +56,15 @@ export function QuickAddSheet({
   useEffect(() => {
     if (!isOpen) return;
     setDate(initialDate);
-    setSelectedDates([initialDate]);
-    setMultiMode(false);
+    if (initialMultiDates && initialMultiDates.length > 1) {
+      setMultiMode(true);
+      setSelectedDates(initialMultiDates);
+    } else {
+      setMultiMode(false);
+      setSelectedDates([initialDate]);
+    }
     setPendingDuplicate(null);
-  }, [isOpen, initialDate]);
+  }, [isOpen, initialDate, initialMultiDates]);
 
   const highlightedId = useMemo(
     () => getHighlightedPresetId(presets, shifts),
@@ -121,7 +128,6 @@ export function QuickAddSheet({
         </Button>
       }
     >
-      {/* Date & Multi-day Toggle */}
       <GroupedList>
         {!multiMode && (
           <ListRow
@@ -158,7 +164,6 @@ export function QuickAddSheet({
         />
       </GroupedList>
 
-      {/* Mini Calendar for Multi-Day Mode */}
       {multiMode && (
         <Card className="p-3">
           <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ios-secondary mb-1.5">
@@ -197,7 +202,6 @@ export function QuickAddSheet({
         </Card>
       )}
 
-      {/* Duplicate Confirmation */}
       {pendingDuplicate && (
         <Card className="p-4 space-y-3 border border-ios-orange/40">
           <p className="text-ios-subhead font-semibold text-ios-label">
@@ -240,7 +244,6 @@ export function QuickAddSheet({
         </Card>
       )}
 
-      {/* Preset Buttons */}
       <section className="space-y-2">
         <span className="px-4 text-ios-footnote uppercase tracking-wide text-ios-secondary block">
           Jedním klepnutím přidat
