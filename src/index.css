@@ -2,17 +2,109 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --ios-bg: #F2F2F7;
+  --ios-card: #FFFFFF;
+  --ios-elevated: #FFFFFF;
+  --ios-separator: rgba(60, 60, 67, 0.29);
+  --ios-label: #000000;
+  --ios-secondary-label: rgba(60, 60, 67, 0.6);
+  --ios-tertiary-label: rgba(60, 60, 67, 0.3);
+  --ios-fill: rgba(120, 120, 128, 0.16);
+  --ios-row-highlight: rgba(120, 120, 128, 0.12);
+  --ios-nav-bg: rgba(242, 242, 247, 0.82);
+  --ios-tab-bg: rgba(249, 249, 249, 0.85);
+  --ios-blue: #007AFF;
+  --ios-green: #34C759;
+  --ios-orange: #FF9500;
+  --ios-red: #FF3B30;
+  --ios-indigo: #5856D6;
+  --ios-teal: #5AC8FA;
+  --ios-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.dark {
+  --ios-bg: #000000;
+  --ios-card: #1C1C1E;
+  --ios-elevated: #2C2C2E;
+  --ios-separator: rgba(84, 84, 88, 0.6);
+  --ios-label: #FFFFFF;
+  --ios-secondary-label: rgba(235, 235, 245, 0.6);
+  --ios-tertiary-label: rgba(235, 235, 245, 0.3);
+  --ios-fill: rgba(120, 120, 128, 0.32);
+  --ios-row-highlight: rgba(255, 255, 255, 0.08);
+  --ios-nav-bg: rgba(0, 0, 0, 0.78);
+  --ios-tab-bg: rgba(28, 28, 30, 0.85);
+  --ios-blue: #0A84FF;
+  --ios-green: #30D158;
+  --ios-orange: #FF9F0A;
+  --ios-red: #FF453A;
+  --ios-indigo: #5E5CE6;
+  --ios-teal: #64D2FF;
+  --ios-card-shadow: none;
+}
+
 @layer base {
   html {
+    height: 100%;
+    background-color: var(--ios-bg);
+    color: var(--ios-label);
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-    padding-bottom: env(safe-area-inset-bottom);
+    min-height: 100dvh;
+    background-color: var(--ios-bg);
+    color: var(--ios-label);
+    font-family: -apple-system, 'SF Pro Text', 'SF Pro Display', BlinkMacSystemFont, system-ui, sans-serif;
+    overscroll-behavior-y: none;
+  }
+
+  /* Prevent iOS Safari auto-zoom on focus by enforcing >= 16px on form controls */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 
-.safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+.ios-chrome {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ios-material-nav {
+  background-color: var(--ios-nav-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+.ios-material-tab {
+  background-color: var(--ios-tab-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+.ios-hairline-b {
+  box-shadow: inset 0 -0.5px 0 0 var(--ios-separator);
+}
+
+.ios-hairline-t {
+  box-shadow: inset 0 0.5px 0 0 var(--ios-separator);
+}
+
+.ios-card-shadow {
+  box-shadow: var(--ios-card-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
