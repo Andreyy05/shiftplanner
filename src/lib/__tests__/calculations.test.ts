@@ -7,7 +7,8 @@ import {
   getShiftDurationMinutes,
   validateShiftInput
 } from '../calculations';
-import { DEFAULT_PAY_SETTINGS } from '../storage';
+import { applyPresetToDates, getHighlightedPresetId } from '../quickAdd';
+import { createDefaultData, DEFAULT_PAY_SETTINGS, DEFAULT_PRESETS } from '../storage';
 import { Shift } from '../../types/shift';
 
 describe('shift duration and break calculations', () => {
@@ -34,7 +35,7 @@ describe('pay and month summary calculations', () => {
   it('calculates base pay + night + weekend surcharges', () => {
     const saturdayNight: Shift = {
       id: '1',
-      date: '2026-12-05', // Saturday
+      date: '2026-12-05',
       startTime: '22:00',
       endTime: '06:00',
       breakMinutes: 30,
@@ -51,11 +52,8 @@ describe('pay and month summary calculations', () => {
     };
 
     const result = calculateShiftPay(saturdayNight, pay);
-    // 7.5 paid hours * 200 = 1500
     expect(result.basePay).toBe(1500);
-    // 7.5h night * 200 * 10% = 150
     expect(result.nightPay).toBe(150);
-    // 7.5h weekend * 50 = 375
     expect(result.weekendPay).toBe(375);
     expect(result.totalGross).toBe(2025);
   });
@@ -64,7 +62,7 @@ describe('pay and month summary calculations', () => {
     const shifts: Shift[] = [
       {
         id: '1',
-        date: '2026-12-01', // Tuesday
+        date: '2026-12-01',
         startTime: '08:00',
         endTime: '16:30',
         breakMinutes: 30,
@@ -73,7 +71,7 @@ describe('pay and month summary calculations', () => {
       },
       {
         id: '2',
-        date: '2026-12-02', // Wednesday
+        date: '2026-12-02',
         startTime: '08:00',
         endTime: '16:30',
         breakMinutes: 30,
@@ -109,7 +107,48 @@ describe('shift input validation', () => {
       validateShiftInput({ date: '2026-12-01', startTime: '25:00', endTime: '16:00', breakMinutes: 30 })
     ).not.toBeNull();
     expect(
-      validateShiftInput({ date: '2026-12-01', startTime: '11:30', endTime: '22:00', breakMinutes: 30 })
+      validateShiftInput({ date: '2026-12-01', startTime: '11:30', endTime: '22:00', breakMinutes: 0 })
     ).toBeNull();
+  });
+});
+
+describe('quick-add and unpaid-break defaults', () => {
+  it('defaults to unpaid breaks (paidBreak: false) for new users and reset data', () => {
+    expect(DEFAULT_PAY_SETTINGS.paidBreak).toBe(false);
+    expect(createDefaultData().settings.pay.paidBreak).toBe(false);
+  });
+
+  it('provides Standard 11:30–22:00 preset with 0 min break and Odpolední (afternoon) type', () => {
+    const standard = DEFAULT_PRESETS.find((p) => p.id === 'preset-standard');
+    expect(standard).toBeDefined();
+    expect(standard?.startTime).toBe('11:30');
+    expect(standard?.endTime).toBe('22:00');
+    expect(standard?.breakMinutes).toBe(0);
+    expect(standard?.type).toBe('afternoon');
+    expect(getHighlightedPresetId(DEFAULT_PRESETS, [])).toBe('preset-standard');
+  });
+
+  it('creates Standard shift via quick-add and handles duplicates (replace vs add)', () => {
+    const standard = DEFAULT_PRESETS[0];
+    let counter = 0;
+    const nextId = () => `id-${++counter}`;
+
+    const initial = applyPresetToDates([], standard, ['2026-12-10'], 'add', nextId);
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({
+      date: '2026-12-10',
+      startTime: '11:30',
+      endTime: '22:00',
+      breakMinutes: 0,
+      type: 'afternoon'
+    });
+
+    const morning = DEFAULT_PRESETS[1];
+    const replaced = applyPresetToDates(initial, morning, ['2026-12-10'], 'replace', nextId);
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0].type).toBe('morning');
+
+    const addedSecond = applyPresetToDates(initial, morning, ['2026-12-10'], 'add', nextId);
+    expect(addedSecond).toHaveLength(2);
   });
 });
