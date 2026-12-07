@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Download, FileSpreadsheet, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { CalendarArrowUp, Download, FileSpreadsheet, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { AppSettings, PaySettings, SurchargeConfig, ThemeMode } from '../types/shift';
 import { GroupedList } from '../components/ios/GroupedList';
 import { ListRow } from '../components/ios/ListRow';
 import { Switch } from '../components/ios/Switch';
 import { SegmentedControl } from '../components/ios/SegmentedControl';
 import { ActionSheet } from '../components/ios/ActionSheet';
+import { exportMonthToICS } from '../lib/icsExport';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -16,6 +17,7 @@ interface SettingsPageProps {
   onExportJSON: () => string;
   onImportJSON: (raw: string) => void;
   onExportCSV: (month: string) => string;
+  shifts: import('../types/shift').Shift[];
   onClearAll: () => void;
 }
 
@@ -38,6 +40,7 @@ export function SettingsPage({
   onExportJSON,
   onImportJSON,
   onExportCSV,
+  shifts,
   onClearAll
 }: SettingsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,6 +166,15 @@ export function SettingsPage({
 
       {/* Data & Export */}
       <GroupedList header="Záloha a export">
+        <ListRow
+          label={`Export do kalendáře ${monthKey} (.ics)`}
+          leftIcon={<CalendarArrowUp className="w-5 h-5 text-ios-orange" strokeWidth={1.75} />}
+          chevron
+          onClick={() => {
+            downloadFile(exportMonthToICS(monthKey, shifts), `smeny-${monthKey}.ics`, 'text/calendar;charset=utf-8');
+            setStatusMessage(`Kalendář .ics pro ${monthKey} stažen.`);
+          }}
+        />
         <ListRow
           label="Exportovat zálohu (JSON)"
           leftIcon={<Download className="w-5 h-5 text-ios-blue" strokeWidth={1.75} />}
