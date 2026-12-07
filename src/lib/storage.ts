@@ -1,5 +1,5 @@
 import { AppData, PaySettings, Shift, ShiftPreset } from '../types/shift';
-import { calculateShiftPay, formatMinutesToHours } from './calculations';
+import { calculateShiftPay, formatMinutesToHours, validateShiftInput } from './calculations';
 
 const STORAGE_KEY = 'shift_planner_data_v1';
 
@@ -92,11 +92,28 @@ export class LocalStorageRepository implements StorageRepository {
 
 export const storageRepository: StorageRepository = new LocalStorageRepository();
 
+const VALID_SHIFT_TYPES = new Set(['morning', 'afternoon', 'night', 'custom']);
+
+function isValidShift(item: unknown): item is Shift {
+  if (!item || typeof item !== 'object') return false;
+  const s = item as Partial<Shift>;
+  if (typeof s.id !== 'string' || !s.id.trim()) return false;
+  if (typeof s.date !== 'string' || typeof s.startTime !== 'string' || typeof s.endTime !== 'string') return false;
+  if (typeof s.breakMinutes !== 'number') return false;
+  if (typeof s.type !== 'string' || !VALID_SHIFT_TYPES.has(s.type)) return false;
+  return validateShiftInput({
+    date: s.date,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    breakMinutes: s.breakMinutes
+  }) === null;
+}
+
 export function normalizeAppData(parsed: Partial<AppData>): AppData {
   const defaults = createDefaultData();
   return {
     version: 1,
-    shifts: Array.isArray(parsed.shifts) ? parsed.shifts : [],
+    shifts: Array.isArray(parsed.shifts) ? parsed.shifts.filter(isValidShift) : [],
     presets: Array.isArray(parsed.presets) && parsed.presets.length > 0 ? parsed.presets : defaults.presets,
     adjustments: Array.isArray(parsed.adjustments) ? parsed.adjustments : [],
     settings: {
@@ -142,7 +159,9 @@ export function exportMonthToCSV(month: string, shifts: Shift[], pay: PaySetting
 
   const rows = monthShifts.map((shift) => {
     const breakdown = calculateShiftPay(shift, pay);
-    const escapedNote = `"${(shift.note || '').replace(/"/g, '""')}"`;
+    const rawNote = shift.note || '';
+    const safeNote = /^[=+\-@\t\r]/.test(rawNote) ? `'${rawNote}` : rawNote;
+    const escapedNote = `"${safeNote.replace(/"/g, '""')}"`;
     return [
       shift.date,
       shift.startTime,
