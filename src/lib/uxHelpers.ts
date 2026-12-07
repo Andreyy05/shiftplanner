@@ -1,9 +1,11 @@
-import { addDays, endOfWeek, format, parseISO, startOfWeek } from 'date-fns';
-import { PaySettings, Shift } from '../types/shift';
+import { addDays, endOfWeek, format, parseISO, startOfWeek, subMonths } from 'date-fns';
+import { cs } from 'date-fns/locale';
+import { Adjustment, PaySettings, Shift } from '../types/shift';
 import {
   calculateShiftPay,
   doesShiftCrossMidnight,
   getPaidMinutes,
+  calculateMonthSummary,
   parseTimeToMinutes
 } from './calculations';
 
@@ -142,4 +144,58 @@ export function saveLastShiftDefaults(defaults: LastShiftDefaults): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+
+export interface MonthlyComparisonPoint {
+  monthKey: string;
+  label: string;
+  hours: number;
+  netPay: number;
+  shifts: number;
+}
+
+/** Computes hours and estimated net pay for the last N months ending at referenceMonth. */
+export function calculateRecentMonthsComparison(
+  shifts: Shift[],
+  adjustments: Adjustment[],
+  pay: PaySettings,
+  referenceMonth: Date,
+  monthsCount: 6 | 12 = 6
+): MonthlyComparisonPoint[] {
+  const result: MonthlyComparisonPoint[] = [];
+  for (let i = monthsCount - 1; i >= 0; i -= 1) {
+    const d = subMonths(referenceMonth, i);
+    const monthKey = format(d, 'yyyy-MM');
+    const summary = calculateMonthSummary(monthKey, shifts, adjustments, pay);
+    result.push({
+      monthKey,
+      label: format(d, 'LLL', { locale: cs }),
+      hours: summary.totalHours,
+      netPay: summary.estimatedNetPay,
+      shifts: summary.shiftCount
+    });
+  }
+  return result;
+}
+/** Formats a month's shifts into a clean Czech plain-text summary for WhatsApp/Messenger. */
+export function formatMonthShiftsAsText(month: string, shifts: Shift[], referenceMonth: Date): string {
+  const monthShifts = [...shifts]
+    .filter((s) => s.date.startsWith(`${month}-`))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+
+  const title = format(referenceMonth, 'LLLL yyyy', { locale: cs });
+  const header = `Rozpis směn – ${title.charAt(0).toUpperCase() + title.slice(1)}`;
+
+  if (monthShifts.length === 0) {
+    return `${header}\nZatím žádné směny.`;
+  }
+
+  const lines = monthShifts.map((s) => {
+    const dayStr = format(parseISO(s.date), 'EEE d. M.', { locale: cs });
+    const notePart = s.note ? ` (${s.note})` : '';
+    return `• ${dayStr}: ${s.startTime}–${s.endTime}${notePart}`;
+  });
+
+  return [header, ...lines].join('\n');
 }
