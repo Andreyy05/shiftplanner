@@ -199,7 +199,7 @@ export function App() {
   return (
     <div
       className="min-h-[100dvh] bg-ios-bg text-ios-label"
-      style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom))' }}
+      style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom))' }}
     >
       <NavBar
         title={TAB_TITLES[activeTab]}
@@ -208,10 +208,10 @@ export function App() {
           activeTab === 'calendar' ? (
             <button
               type="button"
-              aria-label="Vlastní směna"
+              aria-label="Přidat směnu"
               onClick={() => {
                 triggerHaptic(8);
-                setEditorState({ date: selectedDate, shift: null });
+                setQuickAddState({ open: true });
               }}
               className="min-w-[44px] min-h-[44px] flex items-center justify-end text-ios-blue active:opacity-50"
             >
@@ -222,12 +222,20 @@ export function App() {
       />
 
       <main
-        className="mx-auto max-w-lg px-4 pt-2"
+        className="mx-auto max-w-lg px-4 pt-1"
         style={{
           paddingLeft: 'max(1rem, env(safe-area-inset-left))',
           paddingRight: 'max(1rem, env(safe-area-inset-right))'
         }}
       >
+        <h1
+          className={`text-ios-large-title text-ios-label tracking-tight mb-2 transition-opacity duration-150 ${
+            navCollapsed ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          {TAB_TITLES[activeTab]}
+        </h1>
+
         {activeTab === 'calendar' && (
           <CalendarPage
             currentMonth={currentMonth}
