@@ -10,8 +10,8 @@ interface NavBarProps {
 export function NavBar({ title, collapsed, leftAction, rightAction }: NavBarProps) {
   return (
     <header
-      className={`ios-chrome sticky top-0 z-20 transition-colors duration-200 ${
-        collapsed ? 'ios-material-nav ios-hairline-b' : 'bg-ios-bg/0'
+      className={`ios-chrome sticky top-0 z-30 transition-colors duration-200 ${
+        collapsed ? 'ios-material-nav ios-hairline-b' : 'bg-ios-bg'
       }`}
       style={{
         paddingTop: 'env(safe-area-inset-top)',
@@ -30,12 +30,6 @@ export function NavBar({ title, collapsed, leftAction, rightAction }: NavBarProp
         </div>
         <div className="flex items-center justify-end">{rightAction}</div>
       </div>
-
-      {!collapsed && (
-        <div className="mx-auto max-w-lg px-4 pb-2 pt-0.5">
-          <h1 className="text-ios-large-title text-ios-label tracking-tight">{title}</h1>
-        </div>
-      )}
     </header>
   );
 }
