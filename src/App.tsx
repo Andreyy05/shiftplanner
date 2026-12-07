@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { Shift, ShiftPreset } from './types/shift';
@@ -15,7 +15,9 @@ import { PresetModal } from './components/PresetModal';
 import { CopyShiftModal } from './components/CopyShiftModal';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CalendarPage } from './pages/CalendarPage';
-import { OverviewPage } from './pages/OverviewPage';
+const OverviewPage = lazy(() =>
+  import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage }))
+);
 import { PayPage } from './pages/PayPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { triggerHaptic } from './components/ios/haptics';
@@ -95,7 +97,7 @@ export function App() {
 
   const [toastState, setToastState] = useState<{
     message: string;
-    undoSnapshot: Shift[];
+    undoSnapshot?: Shift[];
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -129,7 +131,7 @@ export function App() {
     };
   }, []);
 
-  const showUndoToast = (message: string, undoSnapshot: Shift[]) => {
+  const showUndoToast = (message: string, undoSnapshot?: Shift[]) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToastState({ message, undoSnapshot });
     toastTimerRef.current = window.setTimeout(() => {
@@ -155,6 +157,14 @@ export function App() {
   const handleDeleteShift = (id: string) => {
     const snapshot = deleteShift(id);
     showUndoToast('Směna smazána', snapshot);
+  };
+
+  const handleCopyShiftToDates = (source: Shift, targetDates: string[]) => {
+    const snapshot = copyShiftToDates(source, targetDates);
+    showUndoToast(
+      targetDates.length === 1 ? 'Směna zkopírována' : `Zkopírováno na ${targetDates.length} dnů`,
+      snapshot
+    );
   };
 
   const monthKey = format(currentMonth, 'yyyy-MM');
@@ -238,17 +248,21 @@ export function App() {
         )}
 
         {activeTab === 'overview' && (
-          <OverviewPage
+          <Suspense fallback={<div className="py-12 text-center text-ios-subhead text-ios-secondary">Načítám přehled…</div>}>
+            <OverviewPage
             currentMonth={currentMonth}
             onChangeMonth={setCurrentMonth}
             shifts={shifts}
+            adjustments={adjustments}
+            paySettings={settings.pay}
             summary={summary}
-            paidBreak={settings.pay.paidBreak}
             onAddFirstShift={() => {
-              setActiveTab('calendar');
-              setQuickAddState({ open: true });
-            }}
-          />
+                setActiveTab('calendar');
+                setQuickAddState({ open: true });
+              }}
+              onCopiedText={() => showUndoToast('Rozpis zkopírován do schránky')}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'pay' && (
@@ -279,6 +293,7 @@ export function App() {
             onExportJSON={exportJSON}
             onImportJSON={importJSON}
             onExportCSV={exportMonthCSV}
+            shifts={shifts}
             onClearAll={clearAllData}
           />
         )}
@@ -286,13 +301,17 @@ export function App() {
 
       <Toast
         message={toastState?.message ?? null}
-        actionLabel="Zpět"
-        onAction={() => {
-          if (toastState) {
-            restoreShifts(toastState.undoSnapshot);
-            setToastState(null);
-          }
-        }}
+        actionLabel={toastState?.undoSnapshot ? 'Zpět' : undefined}
+        onAction={
+          toastState?.undoSnapshot
+            ? () => {
+                if (toastState?.undoSnapshot) {
+                  restoreShifts(toastState.undoSnapshot);
+                  setToastState(null);
+                }
+              }
+            : undefined
+        }
       />
 
       <TabBar activeTab={activeTab} onChange={setActiveTab} />
@@ -350,7 +369,7 @@ export function App() {
         sourceShift={copySourceShift}
         initialMonth={currentMonth}
         onClose={() => setCopySourceShift(null)}
-        onConfirm={copyShiftToDates}
+        onConfirm={handleCopyShiftToDates}
       />
 
       <OnboardingModal
