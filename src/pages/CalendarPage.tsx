@@ -363,6 +363,11 @@ export function CalendarPage({
                         <span className="text-[9px] leading-none font-semibold text-ios-secondary">
                           {firstShift.startTime}
                         </span>
+                        {dayShifts.length > 1 && (
+                          <span className="text-[8px] leading-none font-bold text-ios-blue">
+                            +{dayShifts.length - 1}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       inMonth &&
