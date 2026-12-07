@@ -1,5 +1,5 @@
 import { applyPresetToDates, DuplicateStrategy } from '../lib/quickAdd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Adjustment,
   AppData,
@@ -26,6 +26,8 @@ function generateId(): string {
 
 export function useShifts() {
   const [data, setData] = useState<AppData>(() => storageRepository.load());
+  const shiftsRef = useRef<Shift[]>(data.shifts);
+  shiftsRef.current = data.shifts;
 
   useEffect(() => {
     storageRepository.save(data);
@@ -51,9 +53,8 @@ export function useShifts() {
   }, [data.settings.theme]);
 
   const upsertShift = useCallback((shiftInput: Omit<Shift, 'id'> & { id?: string }): Shift[] => {
-    let snapshot: Shift[] = [];
+    const snapshot = shiftsRef.current;
     setData((prev) => {
-      snapshot = prev.shifts;
       const id = shiftInput.id ?? generateId();
       const nextShift: Shift = { ...shiftInput, id };
       const exists = prev.shifts.some((s) => s.id === id);
@@ -66,24 +67,19 @@ export function useShifts() {
   }, []);
 
   const deleteShift = useCallback((id: string): Shift[] => {
-    let snapshot: Shift[] = [];
-    setData((prev) => {
-      snapshot = prev.shifts;
-      return {
-        ...prev,
-        shifts: prev.shifts.filter((s) => s.id !== id)
-      };
-    });
+    const snapshot = shiftsRef.current;
+    setData((prev) => ({
+      ...prev,
+      shifts: prev.shifts.filter((s) => s.id !== id)
+    }));
     return snapshot;
   }, []);
 
-  const copyShiftToDates = useCallback((source: Shift, targetDates: string[]) => {
-    if (targetDates.length === 0) return;
+  const copyShiftToDates = useCallback((source: Shift, targetDates: string[]): Shift[] => {
+    const snapshot = shiftsRef.current;
+    if (targetDates.length === 0) return snapshot;
     setData((prev) => {
       const targetSet = new Set(targetDates);
-      // Replace existing shifts on selected target dates only if user explicitly copies onto them,
-      // or keep existing shifts and add? Let's add only if that date doesn't already have an identical shift,
-      // and allow multiple shifts or clean copy. Replacing existing shift on target date avoids accidental duplicates.
       const remaining = prev.shifts.filter((s) => !targetSet.has(s.date));
       const copied: Shift[] = targetDates.map((date) => ({
         id: generateId(),
@@ -96,18 +92,16 @@ export function useShifts() {
       }));
       return { ...prev, shifts: [...remaining, ...copied] };
     });
+    return snapshot;
   }, []);
 
   const quickAddPreset = useCallback(
     (preset: ShiftPreset, dates: string[], strategy: DuplicateStrategy = 'replace'): Shift[] => {
-      let snapshot: Shift[] = [];
-      setData((prev) => {
-        snapshot = prev.shifts;
-        return {
-          ...prev,
-          shifts: applyPresetToDates(prev.shifts, preset, dates, strategy, generateId)
-        };
-      });
+      const snapshot = shiftsRef.current;
+      setData((prev) => ({
+        ...prev,
+        shifts: applyPresetToDates(prev.shifts, preset, dates, strategy, generateId)
+      }));
       return snapshot;
     },
     []
