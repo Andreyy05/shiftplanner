@@ -8,13 +8,16 @@ import {
   validateShiftInput
 } from '../calculations';
 import { applyPresetToDates, getHighlightedPresetId } from '../quickAdd';
+import { exportMonthToICS } from '../icsExport';
 import {
   addMinutesToTime,
+  calculateRecentMonthsComparison,
+  formatMonthShiftsAsText,
   buildDateRange,
   formatDurationCzech,
   getContributingShifts
 } from '../uxHelpers';
-import { createDefaultData, DEFAULT_PAY_SETTINGS, DEFAULT_PRESETS } from '../storage';
+import { createDefaultData, DEFAULT_PAY_SETTINGS, DEFAULT_PRESETS, exportMonthToCSV, parseImportedJSON } from '../storage';
 import { Shift } from '../../types/shift';
 
 describe('shift duration and break calculations', () => {
@@ -189,5 +192,74 @@ describe('UX range selection and time helpers', () => {
     expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'night').map((s) => s.id)).toEqual(['2']);
     expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'weekend').map((s) => s.id)).toEqual(['2']);
     expect(getContributingShifts(shifts, '2026-12', DEFAULT_PAY_SETTINGS, 'holiday').map((s) => s.id)).toEqual(['3']);
+  });
+});
+describe('ICS calendar export and multi-month comparison', () => {
+  it('generates valid RFC 5545 VCALENDAR with midnight-crossing DTEND', () => {
+    const shifts: Shift[] = [
+      {
+        id: 'shift-1',
+        date: '2026-12-05',
+        startTime: '22:00',
+        endTime: '06:00',
+        breakMinutes: 30,
+        type: 'night',
+        note: 'Noční směna; test'
+      }
+    ];
+    const ics = exportMonthToICS('2026-12', shifts);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('BEGIN:VEVENT');
+    expect(ics).toContain('DTSTART:20261205T220000');
+    expect(ics).toContain('DTEND:20261206T060000');
+    expect(ics).toContain('Noční směna\\; test');
+    expect(ics).toContain('END:VCALENDAR');
+  });
+
+  it('computes 6-month comparison data ending at reference month', () => {
+    const shifts: Shift[] = [
+      { id: '1', date: '2026-11-10', startTime: '08:00', endTime: '16:00', breakMinutes: 0, type: 'morning', note: '' },
+      { id: '2', date: '2026-12-10', startTime: '11:30', endTime: '22:00', breakMinutes: 0, type: 'afternoon', note: '' }
+    ];
+    const points = calculateRecentMonthsComparison(shifts, [], DEFAULT_PAY_SETTINGS, new Date(2026, 11, 1), 6);
+    expect(points).toHaveLength(6);
+    expect(points[4].monthKey).toBe('2026-11');
+    expect(points[4].hours).toBe(8);
+    expect(points[5].monthKey).toBe('2026-12');
+    expect(points[5].hours).toBe(10.5);
+  });
+});
+describe('safe backup import, CSV injection protection, and text sharing', () => {
+  it('filters invalid shift records when parsing imported JSON', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      shifts: [
+        { id: 'ok', date: '2026-12-01', startTime: '08:00', endTime: '16:00', breakMinutes: 30, type: 'morning', note: '' },
+        { id: 'bad-date', date: 'invalid', startTime: '08:00', endTime: '16:00', breakMinutes: 0, type: 'morning', note: '' },
+        { id: 'bad-type', date: '2026-12-02', startTime: '08:00', endTime: '16:00', breakMinutes: 0, type: 'unknown', note: '' }
+      ]
+    });
+    const data = parseImportedJSON(raw);
+    expect(data.shifts).toHaveLength(1);
+    expect(data.shifts[0].id).toBe('ok');
+  });
+
+  it('neutralizes CSV formula injection characters in shift notes', () => {
+    const csv = exportMonthToCSV(
+      '2026-12',
+      [{ id: '1', date: '2026-12-01', startTime: '08:00', endTime: '16:00', breakMinutes: 0, type: 'morning', note: '=CMD()' }],
+      DEFAULT_PAY_SETTINGS
+    );
+    expect(csv).toContain('"\'=CMD()"');
+  });
+
+  it('formats month shifts as clean plain text for sharing', () => {
+    const text = formatMonthShiftsAsText(
+      '2026-12',
+      [{ id: '1', date: '2026-12-07', startTime: '11:30', endTime: '22:00', breakMinutes: 0, type: 'afternoon', note: 'Prodejna' }],
+      new Date(2026, 11, 1)
+    );
+    expect(text).toContain('Rozpis směn');
+    expect(text).toContain('11:30–22:00 (Prodejna)');
   });
 });
