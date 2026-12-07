@@ -332,7 +332,7 @@ export function CalendarPage({
                     onSelectDate(dateStr);
                     onOpenDayDetail(dateStr);
                   }}
-                  className={`flex flex-col items-center justify-start py-0.5 min-w-[44px] min-h-[54px] rounded-xl active:scale-90 transition-transform ${
+                  className={`flex flex-col items-center justify-start py-0.5 w-full h-[54px] rounded-xl active:scale-90 transition-transform ${
                     inRange && inMonth ? 'bg-ios-blue/15' : ''
                   }`}
                 >
@@ -505,25 +505,6 @@ export function CalendarPage({
         )}
       </section>
 
-      {/* Floating Action Button (FAB) */}
-      <button
-        type="button"
-        aria-label="Přidat směnu"
-        onClick={() => {
-          triggerHaptic(10);
-          setPulseFab(false);
-          onOpenQuickAdd();
-        }}
-        style={{
-          bottom: 'calc(4.5rem + env(safe-area-inset-bottom))',
-          right: 'max(1rem, env(safe-area-inset-right))'
-        }}
-        className={`ios-chrome fixed z-30 w-[56px] h-[56px] rounded-full bg-ios-blue text-white shadow-[0_6px_20px_rgba(0,122,255,0.35)] flex items-center justify-center transition-transform duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ios-blue focus-visible:ring-offset-2 ${
-          pulseFab ? 'animate-pulse' : ''
-        }`}
-      >
-        <Plus className="w-7 h-7" strokeWidth={2.25} />
-      </button>
-    </div>
+          </div>
   );
 }
