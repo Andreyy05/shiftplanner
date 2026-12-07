@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   eachDayOfInterval,
   endOfMonth,
@@ -32,6 +32,11 @@ export function CopyShiftModal({
 }: CopyShiftModalProps) {
   const [month, setMonth] = useState(initialMonth);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
+
+  useEffect(() => {
+    setMonth(initialMonth);
+    setSelectedDates([]);
+  }, [sourceShift, initialMonth]);
 
   const days = useMemo(() => {
     const start = startOfWeek(startOfMonth(month), { weekStartsOn: 1 });
