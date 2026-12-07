@@ -15,7 +15,7 @@ export function Toast({ message, actionLabel, onAction }: ToastProps) {
       role="status"
       aria-live="polite"
       className="fixed inset-x-0 z-40 flex justify-center px-4 pointer-events-none animate-ios-sheet-up"
-      style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+      style={{ bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }}
     >
       <div className="pointer-events-auto w-full max-w-sm rounded-2xl bg-ios-elevated/95 backdrop-blur-xl ios-card-shadow border border-[var(--ios-separator)] px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
