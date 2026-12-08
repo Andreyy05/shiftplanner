@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { triggerHaptic } from './haptics';
 
 interface SheetProps {
@@ -24,8 +24,29 @@ export function Sheet({
 }: SheetProps) {
   const [detent, setDetent] = useState<'medium' | 'large'>(initialDetent);
   const [dragY, setDragY] = useState(0);
+  const [keyboardPad, setKeyboardPad] = useState(0);
   const startYRef = useRef<number | null>(null);
   const edgeStartXRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setKeyboardPad(0);
+      return;
+    }
+    const update = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKeyboardPad(offset > 80 ? offset + 42 : 0);
+    };
+    update();
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -89,7 +110,7 @@ export function Sheet({
         style={{
           transform: dragY > 0 ? `translate3d(0, ${dragY}px, 0)` : undefined,
           transition: dragY > 0 ? 'none' : 'transform 0.34s cubic-bezier(0.32, 0.72, 0, 1)',
-          paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))'
+          paddingBottom: keyboardPad > 0 ? `${keyboardPad}px` : 'calc(1rem + env(safe-area-inset-bottom))'
         }}
         className={`w-full max-w-lg rounded-t-ios-sheet bg-ios-bg overflow-hidden flex flex-col ${maxH} animate-ios-sheet-up`}
       >
