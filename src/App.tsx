@@ -8,6 +8,7 @@ import { useShifts } from './hooks/useShifts';
 import { NavBar } from './components/ios/NavBar';
 import { TabBar, TabId } from './components/ios/TabBar';
 import { Toast } from './components/ios/Toast';
+import { KeyboardToolbar } from './components/ios/KeyboardToolbar';
 import { DayDetailSheet } from './components/DayDetailSheet';
 import { ShiftSheet } from './components/ShiftSheet';
 import { QuickAddSheet } from './components/QuickAddSheet';
@@ -379,6 +380,8 @@ export function App() {
         onClose={() => setCopySourceShift(null)}
         onConfirm={handleCopyShiftToDates}
       />
+
+      <KeyboardToolbar />
 
       <OnboardingModal
         isOpen={onboardingOpen}
