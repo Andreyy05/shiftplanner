@@ -276,6 +276,8 @@ export function ShiftSheet({
           rightControl={
             <input
               type="number"
+              inputMode="numeric"
+              enterKeyHint="done"
               min={0}
               max={720}
               step={5}
@@ -324,6 +326,7 @@ export function ShiftSheet({
         <div className="px-4 py-2.5 bg-ios-card">
           <input
             type="text"
+            enterKeyHint="done"
             placeholder="Např. inventura, pobočka centrum..."
             value={note}
             onChange={(e) => setNote(e.target.value)}

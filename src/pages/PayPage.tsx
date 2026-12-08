@@ -282,6 +282,8 @@ export function PayPage({
               rightControl={
                 <input
                   type="number"
+                  inputMode="numeric"
+                  enterKeyHint="done"
                   min={1}
                   step={1}
                   placeholder="0"
@@ -295,6 +297,7 @@ export function PayPage({
             <div className="px-4 py-2.5 bg-ios-card">
               <input
                 type="text"
+                enterKeyHint="done"
                 placeholder="Poznámka (nepovinné)"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
