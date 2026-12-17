@@ -188,7 +188,13 @@ export function useShifts() {
     setData(createDefaultData());
   }, []);
 
+  const replaceData = useCallback((next: AppData) => {
+    setData(next);
+  }, []);
+
   return {
+    data,
+    replaceData,
     shifts: data.shifts,
     presets: data.presets,
     adjustments: data.adjustments,
