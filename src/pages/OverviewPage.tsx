@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { cs } from 'date-fns/locale';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CalendarPlus, Clock, Copy, Layers, Printer, TrendingUp } from 'lucide-react';
 import { Adjustment, MonthSummary, PaySettings, Shift } from '../types/shift';
 import { formatCZK, formatMinutesToHours, getPaidMinutes } from '../lib/calculations';
@@ -27,6 +26,100 @@ interface OverviewPageProps {
   onCopiedText?: () => void;
 }
 
+interface BarDatum {
+  label: string;
+  value: number;
+  detail?: string;
+}
+
+function LightweightBarChart({
+  items,
+  selectedIndex,
+  onSelect,
+  accentColor = 'var(--ios-blue)',
+  heightClass = 'h-44'
+}: {
+  items: BarDatum[];
+  selectedIndex: number | null;
+  onSelect?: (index: number) => void;
+  accentColor?: string;
+  heightClass?: string;
+}) {
+  const maxVal = Math.max(1, ...items.map((item) => item.value));
+
+  return (
+    <div className={`w-full ${heightClass} flex flex-col justify-end select-none`}>
+      <div className="relative flex-1 flex items-end gap-1.5 pt-5 pb-1">
+        {/* Subtle horizontal reference lines */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-5 bottom-1 flex flex-col justify-between"
+        >
+          <div className="border-t border-dashed border-ios-separator/45" />
+          <div className="border-t border-dashed border-ios-separator/35" />
+          <div className="border-t border-ios-separator/45" />
+        </div>
+
+        {items.map((item, index) => {
+          const isSelected = selectedIndex === null || selectedIndex === index;
+          const pct = item.value > 0 ? Math.max(6, Math.round((item.value / maxVal) * 100)) : 2;
+          return (
+            <button
+              key={`${item.label}-${index}`}
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                onSelect?.(index);
+              }}
+              aria-label={`${item.label}: ${item.value} h`}
+              className="relative z-10 flex-1 h-full flex flex-col items-center justify-end group focus:outline-none"
+            >
+              <span
+                className={`mb-1 text-[10px] font-medium tabular-nums transition-opacity ${
+                  selectedIndex === index
+                    ? 'text-ios-label opacity-100'
+                    : item.value > 0
+                      ? 'text-ios-secondary opacity-85'
+                      : 'opacity-0'
+                }`}
+              >
+                {item.value > 0 ? `${item.value}h` : ''}
+              </span>
+              <div className="w-full flex-1 flex items-end justify-center">
+                <div
+                  style={{
+                    height: `${pct}%`,
+                    backgroundColor:
+                      item.value > 0
+                        ? isSelected
+                          ? accentColor
+                          : 'var(--ios-fill)'
+                        : 'var(--ios-fill)'
+                  }}
+                  className="w-full max-w-[28px] rounded-md transition-all duration-200 group-active:scale-95"
+                />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-1.5 pt-1.5">
+        {items.map((item, index) => (
+          <span
+            key={`lbl-${item.label}-${index}`}
+            className={`flex-1 truncate text-center text-[10px] tabular-nums ${
+              selectedIndex === index ? 'font-semibold text-ios-label' : 'text-ios-secondary'
+            }`}
+          >
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OverviewPage({
   currentMonth,
   onChangeMonth,
@@ -38,6 +131,7 @@ export function OverviewPage({
   onCopiedText
 }: OverviewPageProps) {
   const [selectedWeekIdx, setSelectedWeekIdx] = useState<number | null>(null);
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
   const [compareRange, setCompareRange] = useState<'6' | '12'>('6');
 
   const paidBreak = paySettings.paidBreak;
@@ -58,6 +152,28 @@ export function OverviewPage({
       ),
     [shifts, adjustments, paySettings, currentMonth, compareRange]
   );
+
+  const weeklyBarItems: BarDatum[] = useMemo(
+    () =>
+      summary.weeklyHours.map((w) => ({
+        label: w.weekLabel,
+        value: w.hours
+      })),
+    [summary.weeklyHours]
+  );
+
+  const comparisonBarItems: BarDatum[] = useMemo(
+    () =>
+      comparisonData.map((m) => ({
+        label: m.label,
+        value: m.hours,
+        detail: `${m.hours} h · ${formatCZK(m.netPay)}`
+      })),
+    [comparisonData]
+  );
+
+  const activeComparison =
+    selectedMonthIdx !== null ? comparisonData[selectedMonthIdx] ?? null : null;
 
   const hasAnyShifts = shifts.length > 0;
 
@@ -129,62 +245,15 @@ export function OverviewPage({
                 </span>
               </div>
 
-              <div className="h-48 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={summary.weeklyHours} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
-                    <CartesianGrid
-                      strokeDasharray="2 4"
-                      vertical={false}
-                      stroke="var(--ios-separator)"
-                      strokeOpacity={0.45}
-                    />
-                    <XAxis
-                      dataKey="weekLabel"
-                      tick={{ fontSize: 11, fill: 'var(--ios-secondary-label)' }}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: 'var(--ios-secondary-label)' }}
-                      tickLine={false}
-                      axisLine={false}
-                      unit="h"
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'var(--ios-fill)' }}
-                      formatter={(value: number) => [`${value} h`, 'Odpracováno']}
-                      contentStyle={{
-                        backgroundColor: 'var(--ios-elevated)',
-                        color: 'var(--ios-label)',
-                        borderRadius: '12px',
-                        border: '0.5px solid var(--ios-separator)',
-                        fontSize: '13px'
-                      }}
-                    />
-                    <Bar
-                      dataKey="hours"
-                      radius={[8, 8, 8, 8]}
-                      maxBarSize={32}
-                      onClick={(_, index) => {
-                        triggerHaptic(6);
-                        setSelectedWeekIdx((prev) => (prev === index ? null : index));
-                      }}
-                      className="cursor-pointer"
-                    >
-                      {summary.weeklyHours.map((_, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={
-                            selectedWeekIdx === null || selectedWeekIdx === index
-                              ? 'var(--ios-blue)'
-                              : 'var(--ios-fill)'
-                          }
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <LightweightBarChart
+                items={weeklyBarItems}
+                selectedIndex={selectedWeekIdx}
+                onSelect={(index) =>
+                  setSelectedWeekIdx((prev) => (prev === index ? null : index))
+                }
+                accentColor="var(--ios-blue)"
+                heightClass="h-44"
+              />
             </Card>
 
             {selectedWeekIdx !== null && (
@@ -261,12 +330,23 @@ export function OverviewPage({
         {hasAnyShifts && (
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-ios-headline text-ios-label">Porovnání měsíců</h3>
+              <div>
+                <h3 className="text-ios-headline text-ios-label">Porovnání měsíců</h3>
+                {activeComparison && (
+                  <p className="text-ios-caption text-ios-secondary">
+                    {activeComparison.label}: {activeComparison.hours} h ·{' '}
+                    {formatCZK(activeComparison.netPay)}
+                  </p>
+                )}
+              </div>
               <div className="w-36">
                 <SegmentedControl
                   ariaLabel="Období porovnání"
                   value={compareRange}
-                  onChange={setCompareRange}
+                  onChange={(next) => {
+                    setSelectedMonthIdx(null);
+                    setCompareRange(next);
+                  }}
                   options={[
                     { id: '6', label: '6 měs.' },
                     { id: '12', label: '12 měs.' }
@@ -275,50 +355,15 @@ export function OverviewPage({
               </div>
             </div>
 
-            <div className="h-44 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={comparisonData} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="2 4"
-                    vertical={false}
-                    stroke="var(--ios-separator)"
-                    strokeOpacity={0.45}
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 10, fill: 'var(--ios-secondary-label)' }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: 'var(--ios-secondary-label)' }}
-                    tickLine={false}
-                    axisLine={false}
-                    unit="h"
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'var(--ios-fill)' }}
-                    formatter={(value: number, _name, item) => [
-                      `${value} h · ${formatCZK(item.payload.netPay)}`,
-                      'Měsíc'
-                    ]}
-                    contentStyle={{
-                      backgroundColor: 'var(--ios-elevated)',
-                      color: 'var(--ios-label)',
-                      borderRadius: '12px',
-                      border: '0.5px solid var(--ios-separator)',
-                      fontSize: '12px'
-                    }}
-                  />
-                  <Bar
-                    dataKey="hours"
-                    fill="var(--ios-indigo)"
-                    radius={[6, 6, 6, 6]}
-                    maxBarSize={24}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <LightweightBarChart
+              items={comparisonBarItems}
+              selectedIndex={selectedMonthIdx}
+              onSelect={(index) =>
+                setSelectedMonthIdx((prev) => (prev === index ? null : index))
+              }
+              accentColor="var(--ios-indigo)"
+              heightClass="h-40"
+            />
           </Card>
         )}
       </div>
