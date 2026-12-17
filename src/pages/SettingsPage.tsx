@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
-import { CalendarArrowUp, Download, FileSpreadsheet, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { CalendarArrowUp, Cloud, CloudOff, Download, FileSpreadsheet, LogOut, RefreshCw, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
+import type { SyncStatus } from '../hooks/useCloudSync';
+import { Button } from '../components/ios/Button';
 import { AppSettings, PaySettings, SurchargeConfig, ThemeMode } from '../types/shift';
 import { GroupedList } from '../components/ios/GroupedList';
 import { ListRow } from '../components/ios/ListRow';
@@ -19,6 +22,17 @@ interface SettingsPageProps {
   onExportCSV: (month: string) => string;
   shifts: import('../types/shift').Shift[];
   onClearAll: () => void;
+  cloud: {
+    configured: boolean;
+    user: User | null;
+    syncStatus: SyncStatus;
+    lastSyncedAt: string | null;
+    syncError: string | null;
+    onSignIn: (email: string, password: string) => Promise<{ error: string | null }>;
+    onSignUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
+    onSignOut: () => Promise<void>;
+    onSyncNow: () => Promise<void>;
+  };
 }
 
 function downloadFile(content: string, filename: string, mime: string) {
@@ -41,11 +55,16 @@ export function SettingsPage({
   onImportJSON,
   onExportCSV,
   shifts,
-  onClearAll
+  onClearAll,
+  cloud
 }: SettingsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState<string | null>(null);
 
   const { pay } = settings;
 
@@ -208,6 +227,107 @@ export function SettingsPage({
         onChange={handleImportFile}
         className="hidden"
       />
+
+      {/* Cloud Sync (Supabase) */}
+      <GroupedList
+        header="Cloud synchronizace (Supabase)"
+        footer={
+          cloud.configured
+            ? 'Směny jsou vždy uložené lokálně v telefonu i zálohované pod vaším účtem.'
+            : 'Pro zapnutí cloud syncu nastavte VITE_SUPABASE_URL a VITE_SUPABASE_ANON_KEY a spusťte migraci 001_shift_planner.sql.'
+        }
+      >
+        {!cloud.configured ? (
+          <ListRow
+            label="Lokální režim (offline)"
+            subtitle="Supabase klíče nejsou nastaveny"
+            leftIcon={<CloudOff className="w-5 h-5 text-ios-secondary" strokeWidth={1.75} />}
+          />
+        ) : cloud.user ? (
+          <>
+            <ListRow
+              label={cloud.user.email ?? 'Přihlášený účet'}
+              subtitle={
+                cloud.syncStatus === 'syncing'
+                  ? 'Synchronizuji…'
+                  : cloud.syncStatus === 'error'
+                    ? cloud.syncError ?? 'Chyba synchronizace'
+                    : cloud.lastSyncedAt
+                      ? `Synchronizováno ${new Date(cloud.lastSyncedAt).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Připojeno'
+              }
+              leftIcon={<Cloud className="w-5 h-5 text-ios-green" strokeWidth={1.75} />}
+            />
+            <ListRow
+              label="Synchronizovat teď"
+              leftIcon={<RefreshCw className="w-5 h-5 text-ios-blue" strokeWidth={1.75} />}
+              chevron
+              onClick={() => void cloud.onSyncNow()}
+            />
+            <ListRow
+              label="Odhlásit se z cloudu"
+              leftIcon={<LogOut className="w-5 h-5 text-ios-orange" strokeWidth={1.75} />}
+              onClick={() => void cloud.onSignOut()}
+            />
+          </>
+        ) : (
+          <div className="p-4 space-y-3">
+            <input
+              type="email"
+              autoComplete="email"
+              placeholder="E-mail"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              className="w-full rounded-ios-row bg-ios-fill px-3.5 py-2.5 text-ios-body text-ios-label placeholder:text-ios-secondary focus:outline-none"
+            />
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Heslo (min. 6 znaků)"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              className="w-full rounded-ios-row bg-ios-fill px-3.5 py-2.5 text-ios-body text-ios-label placeholder:text-ios-secondary focus:outline-none"
+            />
+            {authFeedback && (
+              <p className="text-ios-footnote text-ios-blue">{authFeedback}</p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="primary"
+                size="md"
+                disabled={authLoading || !authEmail.trim() || authPassword.length < 6}
+                onClick={async () => {
+                  setAuthLoading(true);
+                  setAuthFeedback(null);
+                  const res = await cloud.onSignIn(authEmail.trim(), authPassword);
+                  setAuthLoading(false);
+                  if (res.error) setAuthFeedback(res.error);
+                  else setAuthPassword('');
+                }}
+              >
+                Přihlásit
+              </Button>
+              <Button
+                variant="tinted"
+                size="md"
+                disabled={authLoading || !authEmail.trim() || authPassword.length < 6}
+                onClick={async () => {
+                  setAuthLoading(true);
+                  setAuthFeedback(null);
+                  const res = await cloud.onSignUp(authEmail.trim(), authPassword);
+                  setAuthLoading(false);
+                  if (res.error) setAuthFeedback(res.error);
+                  else if (res.needsConfirmation)
+                    setAuthFeedback('Účet vytvořen. Potvrďte e-mail ve své schránce.');
+                  else setAuthPassword('');
+                }}
+              >
+                Registrace
+              </Button>
+            </div>
+          </div>
+        )}
+      </GroupedList>
 
       {/* Destructive */}
       <GroupedList>

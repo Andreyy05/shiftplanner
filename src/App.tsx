@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { Plus } from 'lucide-react';
+import { Cloud, Plus, RefreshCw } from 'lucide-react';
 import { Shift, ShiftPreset } from './types/shift';
 import { calculateMonthSummary } from './lib/calculations';
 import { DuplicateStrategy } from './lib/quickAdd';
 import { useShifts } from './hooks/useShifts';
+import { useCloudSync } from './hooks/useCloudSync';
 import { NavBar } from './components/ios/NavBar';
 import { TabBar, TabId } from './components/ios/TabBar';
 import { Toast } from './components/ios/Toast';
@@ -15,6 +16,7 @@ import { QuickAddSheet } from './components/QuickAddSheet';
 import { PresetModal } from './components/PresetModal';
 import { CopyShiftModal } from './components/CopyShiftModal';
 import { OnboardingModal } from './components/OnboardingModal';
+import { CloudAuthSheet } from './components/CloudAuthSheet';
 import { CalendarPage } from './pages/CalendarPage';
 const OverviewPage = lazy(() =>
   import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage }))
@@ -36,6 +38,8 @@ const ONBOARDING_KEY = 'shift_planner_onboarding_done';
 
 export function App() {
   const {
+    data,
+    replaceData,
     shifts,
     presets,
     adjustments,
@@ -56,6 +60,8 @@ export function App() {
     exportMonthCSV,
     clearAllData
   } = useShifts();
+
+  const cloud = useCloudSync(data, replaceData);
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     try {
@@ -86,6 +92,7 @@ export function App() {
     open: false
   });
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [authSheetOpen, setAuthSheetOpen] = useState(false);
   const [copySourceShift, setCopySourceShift] = useState<Shift | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
@@ -95,6 +102,29 @@ export function App() {
       return false;
     }
   });
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      const tab = params.get('tab') as TabId | null;
+      let handled = false;
+      if (tab && tab in TAB_TITLES) {
+        setActiveTab(tab);
+        handled = true;
+      }
+      if (action === 'add') {
+        setActiveTab('calendar');
+        setQuickAddState({ open: true });
+        handled = true;
+      }
+      if (handled) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }, []);
 
   const [toastState, setToastState] = useState<{
     message: string;
@@ -205,6 +235,29 @@ export function App() {
       <NavBar
         title={TAB_TITLES[activeTab]}
         collapsed={navCollapsed}
+        leftAction={
+          cloud.configured ? (
+            <button
+              type="button"
+              aria-label={cloud.user ? 'Cloud účet a synchronizace' : 'Přihlásit se'}
+              onClick={() => {
+                triggerHaptic(6);
+                setAuthSheetOpen(true);
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-ios-subhead font-medium text-ios-blue active:opacity-50"
+            >
+              {cloud.syncStatus === 'syncing' ? (
+                <RefreshCw className="w-4 h-4 animate-spin" strokeWidth={2} />
+              ) : (
+                <Cloud
+                  className={`w-4 h-4 ${cloud.user ? 'text-ios-green' : 'text-ios-blue'}`}
+                  strokeWidth={2}
+                />
+              )}
+              {!cloud.user && <span>Přihlásit</span>}
+            </button>
+          ) : undefined
+        }
         rightAction={
           activeTab === 'calendar' ? (
             <button
@@ -304,6 +357,17 @@ export function App() {
             onExportCSV={exportMonthCSV}
             shifts={shifts}
             onClearAll={clearAllData}
+            cloud={{
+              configured: cloud.configured,
+              user: cloud.user,
+              syncStatus: cloud.syncStatus,
+              lastSyncedAt: cloud.lastSyncedAt,
+              syncError: cloud.syncError,
+              onSignIn: cloud.signIn,
+              onSignUp: cloud.signUp,
+              onSignOut: cloud.signOut,
+              onSyncNow: cloud.syncNow
+            }}
           />
         )}
       </main>
@@ -324,6 +388,21 @@ export function App() {
       />
 
       <TabBar activeTab={activeTab} onChange={setActiveTab} />
+
+      <CloudAuthSheet
+        isOpen={authSheetOpen}
+        onClose={() => setAuthSheetOpen(false)}
+        configured={cloud.configured}
+        user={cloud.user}
+        syncStatus={cloud.syncStatus}
+        lastSyncedAt={cloud.lastSyncedAt}
+        syncError={cloud.syncError}
+        onSignIn={cloud.signIn}
+        onSignUp={cloud.signUp}
+        onSignInWithMagicLink={cloud.signInWithMagicLink}
+        onSignOut={cloud.signOut}
+        onSyncNow={cloud.syncNow}
+      />
 
       <DayDetailSheet
         isOpen={dayDetailDate !== null}
