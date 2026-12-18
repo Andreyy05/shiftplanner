@@ -246,6 +246,33 @@ export function App() {
     }
   };
 
+  if (cloud.configured && cloud.authLoading) {
+    return (
+      <div className="min-h-[100dvh] bg-ios-bg text-ios-label flex flex-col items-center justify-center gap-3">
+        <div className="w-10 h-10 rounded-full border-2 border-ios-blue/30 border-t-ios-blue animate-spin" />
+        <p className="text-ios-footnote text-ios-secondary">Načítám účet…</p>
+      </div>
+    );
+  }
+
+  if (cloud.configured && !cloud.user && !offlineGuest) {
+    return (
+      <AuthGateScreen
+        onSignIn={cloud.signIn}
+        onSignUp={cloud.signUp}
+        onSignInWithMagicLink={cloud.signInWithMagicLink}
+        onContinueOffline={() => {
+          try {
+            localStorage.setItem(OFFLINE_GUEST_KEY, '1');
+          } catch {
+            // Ignore
+          }
+          setOfflineGuest(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div
       className="min-h-[100dvh] bg-ios-bg text-ios-label"
