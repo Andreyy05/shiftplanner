@@ -17,6 +17,7 @@ import { PresetModal } from './components/PresetModal';
 import { CopyShiftModal } from './components/CopyShiftModal';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CloudAuthSheet } from './components/CloudAuthSheet';
+import { AuthGateScreen } from './components/AuthGateScreen';
 import { CalendarPage } from './pages/CalendarPage';
 const OverviewPage = lazy(() =>
   import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage }))
@@ -35,6 +36,7 @@ const TAB_TITLES: Record<TabId, string> = {
 const SESSION_TAB_KEY = 'shift_planner_session_tab';
 const SESSION_MONTH_KEY = 'shift_planner_session_month';
 const ONBOARDING_KEY = 'shift_planner_onboarding_done';
+const OFFLINE_GUEST_KEY = 'shift_planner_offline_guest';
 
 export function App() {
   const {
@@ -62,6 +64,16 @@ export function App() {
   } = useShifts();
 
   const cloud = useCloudSync(data, replaceData);
+
+  const handleCloudSignOut = async () => {
+    try {
+      localStorage.removeItem(OFFLINE_GUEST_KEY);
+    } catch {
+      // Ignore
+    }
+    setOfflineGuest(false);
+    await cloud.signOut();
+  };
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     try {
@@ -93,6 +105,13 @@ export function App() {
   });
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [authSheetOpen, setAuthSheetOpen] = useState(false);
+  const [offlineGuest, setOfflineGuest] = useState(() => {
+    try {
+      return localStorage.getItem(OFFLINE_GUEST_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [copySourceShift, setCopySourceShift] = useState<Shift | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(() => {
@@ -365,7 +384,7 @@ export function App() {
               syncError: cloud.syncError,
               onSignIn: cloud.signIn,
               onSignUp: cloud.signUp,
-              onSignOut: cloud.signOut,
+              onSignOut: handleCloudSignOut,
               onSyncNow: cloud.syncNow
             }}
           />
@@ -400,7 +419,7 @@ export function App() {
         onSignIn={cloud.signIn}
         onSignUp={cloud.signUp}
         onSignInWithMagicLink={cloud.signInWithMagicLink}
-        onSignOut={cloud.signOut}
+        onSignOut={handleCloudSignOut}
         onSyncNow={cloud.syncNow}
       />
 
