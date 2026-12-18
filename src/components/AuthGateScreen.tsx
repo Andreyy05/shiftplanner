@@ -161,6 +161,16 @@ export function AuthGateScreen({
             </Button>
           </form>
         </Card>
+
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={onContinueOffline}
+            className="text-ios-footnote text-ios-secondary hover:text-ios-label underline underline-offset-4 py-2"
+          >
+            Pokračovat bez účtu (pouze v tomto telefonu)
+          </button>
+        </div>
       </div>
     </div>
   );
